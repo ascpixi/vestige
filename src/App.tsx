@@ -7,8 +7,11 @@ import "@xyflow/react/dist/style.css";
 
 import { VESTIGE_NODE_SERIALIZERS, VESTIGE_NODE_TYPES, type VestigeNode } from "./nodes";
 import { createFinalNode } from "./nodes/FinalNode";
+import { vstParamHandleId } from "./nodes/vstBasis";
+import { vstNodeAt } from "./nodes/vstFrame";
+import { setPluginsStreaming } from "./vst/plugin";
 
-import { VestigeGraph, GraphMutator, graphFromExisting } from "./graph";
+import { VestigeGraph, GraphMutator, graphFromExisting, VALUE_OUTPUT_HID } from "./graph";
 import { deserializeProject, deserializeBase64Project, serializeProject, serializeBase64Project } from "./serializer";
 import { getPersistentData } from "./persistent";
 import { isTauri, promptToSaveFile } from "./environment";
@@ -25,6 +28,12 @@ const shouldShowTour = !getPersistentData().tourComplete;
 const shouldLoadExisting = location.hash.startsWith("#p:");
 
 const DEFAULT_VIEWPORT = { x: 500, y: 210, zoom: 1 };
+
+/**
+ * How long plugins keep streaming after the user stops playback, in milliseconds.
+ * This is a bit longer than the fade-out in `togglePlay`.
+ */
+const PLUGIN_STOP_DELAY_MS = 500;
 
 export default function App() {
   const [thisFlow, setThisFlow] = useState<flow.ReactFlowInstance<VestigeNode, flow.Edge> | null>(null);
@@ -72,6 +81,16 @@ export default function App() {
     setPlaying(!playing);
   }, [playing, wasStarted]);
 
+  useEffect(() => {
+    if (playing) {
+      setPluginsStreaming(true);
+      return;
+    }
+
+    const id = setTimeout(() => setPluginsStreaming(false), PLUGIN_STOP_DELAY_MS);
+    return () => clearTimeout(id);
+  }, [playing]);
+
   const mutator = useMemo(() => new GraphMutator({
     onSignalConnect(_src, dst) {
       if (dst.nodeType != "FINAL")
@@ -108,9 +127,18 @@ export default function App() {
     return () => { realtimeCtx.off("tick", handler); }
   }, [realtimeCtx, graphVer, playing]);
 
+  // React runs effects twice in development. Loading the project twice would load
+  // every plugin in it twice, and the copies we throw away would keep running.
+  const loadedExisting = useRef(false);
+
   useEffect(() => {
     if (!shouldLoadExisting) 
       return;
+
+    if (loadedExisting.current)
+      return;
+
+    loadedExisting.current = true;
 
     (async () => {
       const data = location.hash.substring(3);
@@ -235,6 +263,50 @@ export default function App() {
     [graph, mutator]
   );
 
+  // Connections that are made some time after the user lets go of them (see
+  // `onConnectEnd`) have to be added to the graph as it is at that point.
+  const latestGraph = useRef(graph);
+  const latestMutator = useRef(mutator);
+  latestGraph.current = graph;
+  latestMutator.current = mutator;
+
+  function connectLater(params: flow.Connection) {
+    const current = latestGraph.current;
+    if (current.edges.some(x => x.target == params.target && x.targetHandle == params.targetHandle))
+      return;
+
+    setGraph(latestMutator.current.mutate(current, {
+      edges: flow.addEdge({ ...params, type: "vestige" }, current.edges)
+    }));
+
+    setGraphVer(x => x + 1);
+  }
+
+  const onConnectEnd = useCallback(
+    (event: MouseEvent | TouchEvent, connection: flow.FinalConnectionState) => {
+      // A value that's dropped onto the editor of a plugin gets connected to
+      // whichever control of the plugin the user moves next.
+      if (connection.isValid || connection.fromHandle?.id != VALUE_OUTPUT_HID)
+        return;
+
+      const point = "changedTouches" in event ? event.changedTouches[0] : event;
+      const target = graph.nodes.find(x => x.id == vstNodeAt(point.clientX, point.clientY));
+
+      if (target?.type != "vst-instrument" && target?.type != "vst-effect")
+        return;
+
+      const source = connection.fromHandle.nodeId;
+
+      target.data.vst.learnFrom(parameterId => connectLater({
+        source,
+        sourceHandle: VALUE_OUTPUT_HID,
+        target: target.id,
+        targetHandle: vstParamHandleId(parameterId)
+      }));
+    },
+    [graph]
+  );
+
   useEffect(() => {
     if (playing) {
       const id = setInterval(() => {
@@ -304,6 +376,7 @@ export default function App() {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
+        onConnectEnd={onConnectEnd}
         onViewportChange={setViewport}
         defaultViewport={DEFAULT_VIEWPORT}
         onInit={setThisFlow}

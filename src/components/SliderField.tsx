@@ -17,7 +17,7 @@ export function SliderField({
   name: string,
 
   /** A user-friendly description of the input field. */
-  description: string,
+  description?: string,
 
   /** The minimum value the field accepts. */
   min: number,
@@ -78,7 +78,7 @@ export function SliderField({
         <span className="text-gray-300"> ({valueStringifier(value)})</span>
       </span>
 
-      <span>{description}</span>
+      { !description ? <></> : <span>{description}</span> }
 
       <input
         type="range"
@@ -87,7 +87,7 @@ export function SliderField({
         onMouseDownCapture={handleMouseDown}
         className={`range range-xs ${automated ? "" : "range-primary"}`}
         disabled={automated}
-        aria-label={`${name}: ${description}`}
+        aria-label={description ? `${name}: ${description}` : name}
       />
     </div>
   );

@@ -1,4 +1,9 @@
+import { useEffect, useState } from "react";
+
 import { NodeTypeDescriptor } from "../../nodes";
+import { isTauri } from "../../environment";
+import { findPlugins, PluginEntry } from "../../vst/plugin";
+import { vstPluginDescriptor } from "../../nodes/vstDescriptors";
 import { ContextMenu, ContextMenuEntry } from "../ContextMenu";
 
 import { PENTATONIC_MELODY_NODE_DESCRIPTOR } from "../../nodes/note/PentatonicMelodyNode";
@@ -30,6 +35,8 @@ export function AddNodeMenu({ x, y, show, onNodeChoose }: {
   show: boolean,
   onNodeChoose: (descriptor: NodeTypeDescriptor) => void
 }) {
+  const plugins = useInstalledPlugins();
+
   if (x == 1 && y == 1) {
     // Touch devices seem to report the event originating at (1, 1) - in this
     // case, we position the context menu at the top of the page, centered horizontally.
@@ -46,6 +53,25 @@ export function AddNodeMenu({ x, y, show, onNodeChoose }: {
       </div>,
       onChoose: () => onNodeChoose(descriptor)
     };
+  }
+
+  /**
+   * Returns the menu group that lists all installed plugins of the given kind.
+   * Plugins are hosted natively, which isn't possible in the browser.
+   */
+  function getPluginGroup(kind: PluginEntry["kind"]): ContextMenuEntry[] {
+    if (!isTauri())
+      return [];
+
+    const ofKind = plugins?.filter(x => x.kind == kind) ?? [];
+    let entries = ofKind.map(x => getEntry(vstPluginDescriptor(x)));
+
+    if (!plugins || entries.length == 0) {
+      const placeholder = plugins ? "no plugins installed" : "looking for plugins...";
+      entries = [{ type: "ITEM", content: <span className="text-gray-400">{placeholder}</span>, onChoose: () => {} }];
+    }
+
+    return [{ type: "GROUP", content: "VST plugins", entries, scrollable: true }];
   }
 
   return (
@@ -70,7 +96,8 @@ export function AddNodeMenu({ x, y, show, onNodeChoose }: {
             type: "GROUP", content: "instruments", entries: [
               getEntry(SYNTH_NODE_DESCRIPTOR),
               getEntry(SAMPLER_NODE_DESCRIPTOR),
-              getEntry(STEP_SEQ_NODE_DESCRIPTOR)
+              getEntry(STEP_SEQ_NODE_DESCRIPTOR),
+              ...getPluginGroup("instrument")
             ]
           },
           {
@@ -81,7 +108,8 @@ export function AddNodeMenu({ x, y, show, onNodeChoose }: {
               getEntry(DELAY_NODE_DESCRIPTOR),
               getEntry(CHORUS_NODE_DESCRIPTOR),
               getEntry(PHASER_NODE_DESCRIPTOR),
-              getEntry(STEREO_WIDENER_NODE_DESCRIPTOR)
+              getEntry(STEREO_WIDENER_NODE_DESCRIPTOR),
+              ...getPluginGroup("effect")
             ]
           },
           getEntry(LFO_NODE_DESCRIPTOR),
@@ -91,4 +119,21 @@ export function AddNodeMenu({ x, y, show, onNodeChoose }: {
       ]}/>
     </div>
   )
+}
+
+/**
+ * Returns the plugins installed on the system, or `null` while they're being
+ * looked for. Always returns `null` outside of the desktop app.
+ */
+function useInstalledPlugins() {
+  const [plugins, setPlugins] = useState<PluginEntry[] | null>(null);
+
+  useEffect(() => {
+    if (!isTauri())
+      return;
+
+    findPlugins().then(setPlugins);
+  }, []);
+
+  return plugins;
 }

@@ -15,16 +15,7 @@ export function VestigeNodeBase({ id, name, help, onRemove, className, children 
   onRemove?: () => void,
   className?: string
 }>) {
-  const { setNodes, setEdges } = useReactFlow();
   const helpModal = useRef<HTMLDialogElement>(null);
-
-  function removeSelf() {
-    assert(onRemove, "onRemove was null, but removeSelf was invoked");
-
-    onRemove();
-    setEdges(edges => edges.filter(x => x.source != id && x.target != id));
-    setNodes(nodes => nodes.filter(x => x.id != id));
-  }
 
   return (
     <>
@@ -37,20 +28,7 @@ export function VestigeNodeBase({ id, name, help, onRemove, className, children 
           px-3 py-2 border-b border-solid border-gray-200 font-semibold rounded-t-2xl
         `}>
           <div>{name}</div>
-          <div className="flex items-center gap-4">
-            <div>
-              <span
-                onClick={() => helpModal.current!.showModal()}
-                className="text-gray-300 underline cursor-pointer"
-              >(help!)</span>
-            </div>
-
-            { !onRemove ? <></> :
-              <div className="cursor-pointer" onClick={removeSelf}>
-                <RiCloseCircleFill className="w-5 h-5 text-gray-600"/>
-              </div>
-            }
-          </div>
+          <NodeHeaderActions id={id} helpModal={helpModal} onRemove={onRemove} />
 
         </header>
 
@@ -72,6 +50,45 @@ export function VestigeNodeBase({ id, name, help, onRemove, className, children 
         </div>
       </dialog>
     </>
+  );
+}
+
+/**
+ * Renders the buttons in the header of a node, which open its help dialog (if
+ * `helpModal` is specified), and remove it (if `onRemove` is specified).
+ */
+export function NodeHeaderActions({ id, helpModal, onRemove }: {
+  id: string,
+  helpModal?: React.RefObject<HTMLDialogElement | null>,
+  onRemove?: () => void
+}) {
+  const { setNodes, setEdges } = useReactFlow();
+
+  function removeSelf() {
+    assert(onRemove, "onRemove was null, but removeSelf was invoked");
+
+    onRemove();
+    setEdges(edges => edges.filter(x => x.source != id && x.target != id));
+    setNodes(nodes => nodes.filter(x => x.id != id));
+  }
+
+  return (
+    <div className="flex items-center gap-4">
+      { !helpModal ? <></> :
+        <div>
+          <span
+            onClick={() => helpModal.current!.showModal()}
+            className="text-gray-300 underline cursor-pointer"
+          >(help!)</span>
+        </div>
+      }
+
+      { !onRemove ? <></> :
+        <div className="cursor-pointer" onClick={removeSelf}>
+          <RiCloseCircleFill className="w-5 h-5 text-gray-600"/>
+        </div>
+      }
+    </div>
   );
 }
  

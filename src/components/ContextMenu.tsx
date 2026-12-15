@@ -23,13 +23,17 @@ export interface ContextMenuGroup {
 
   /** The sub-entries of the context menu group. */
   entries: ContextMenuEntry[];
+
+  /** If `true`, the sub-entries scroll when there are too many of them to fit on the screen. */
+  scrollable?: boolean;
 }
 
-export function ContextMenu({ title, entries, openSide, nestLevel }: {
+export function ContextMenu({ title, entries, openSide, nestLevel, scrollable }: {
   title?: string,
   entries: ContextMenuEntry[],
   openSide: "LEFT" | "RIGHT",
-  nestLevel?: number
+  nestLevel?: number,
+  scrollable?: boolean
 }) {
   const [hoverTimeoutId, setHoverTimeoutId] = useState<number | null>(null);
 
@@ -55,9 +59,10 @@ export function ContextMenu({ title, entries, openSide, nestLevel }: {
       className={`
         bg-white rounded-box w-[300px] border-gray-200 border
         shadow-[0_7px_9px_0_rgba(0,0,0,0.02)]
+        ${scrollable ? "max-h-[60vh] overflow-y-auto" : ""}
       `}
     >
-      <ul className="menu menu-sm menu-vertical before:hidden ml-2">
+      <ul className="menu menu-sm menu-vertical before:hidden w-full ms-0 px-4">
         { !title ? <></> : <>
           <li className="px-3 py-1 font-bold">{title}</li> 
           <div className="divider p-0 m-0"/>
@@ -66,14 +71,14 @@ export function ContextMenu({ title, entries, openSide, nestLevel }: {
         { entries.map((x, i) => {
           if (x.type == "GROUP") {
             return (
-              <li key={i}>
+              <li className="h-8" key={i}>
                 <div className={`
-                  dropdown w-full flex flex-col
+                  dropdown w-full h-full flex flex-col
                   ${openSide == "LEFT" ? "sm:dropdown-left" : "sm:dropdown-right"}
                 `}>
                   <div role="button"
                     tabIndex={0}
-                    className="w-full flex justify-between"
+                    className="w-full h-full flex justify-between items-center"
                     onMouseEnter={onItemMouseEnter}
                     onMouseLeave={onItemMouseLeave}
                   >
@@ -86,6 +91,7 @@ export function ContextMenu({ title, entries, openSide, nestLevel }: {
                       entries={x.entries}
                       openSide={openSide}
                       nestLevel={nestLevel ?? 0 + 1}
+                      scrollable={x.scrollable}
                     />
                   </div>
                 </div>

@@ -8,7 +8,8 @@ import { renderOffline } from "../render";
 import { promptToSaveFile } from "../environment";
 
 vi.mock("../environment", () => ({
-    promptToSaveFile: vi.fn()
+    promptToSaveFile: vi.fn(),
+    isTauri: () => false
 }));
 
 describe("renderer", () => {

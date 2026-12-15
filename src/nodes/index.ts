@@ -14,6 +14,7 @@ import { ShimmerNode, ShimmerNodeRenderer, ShimmerNodeSerializer } from "./effec
 import { PhaserNode, PhaserNodeRenderer, PhaserNodeSerializer } from "./effect/PhaserNode";
 import { DelayNode, DelayNodeRenderer, DelayNodeSerializer } from "./effect/DelayNode";
 import { StereoWidenerNode, StereoWidenerNodeRenderer, StereoWidenerNodeSerializer } from "./effect/StereoWidenerNode";
+import { VstEffectNode, VstEffectNodeRenderer, VstEffectNodeSerializer } from "./effect/VstEffectNode";
 
 import { PentatonicMelodyNodeRenderer, PentatonicMelodyNode, PentatonicMelodyNodeSerializer } from "./note/PentatonicMelodyNode";
 import { PentatonicChordsNode, PentatonicChordsNodeRenderer, PentatonicChordsNodeSerializer } from "./note/PentatonicChordsNode";
@@ -23,6 +24,7 @@ import { PickNoteNode, PickNoteNodeRenderer, PickNoteNodeSerializer } from "./no
 import { SynthNodeRenderer, SynthNode, SynthNodeSerializer } from "./instrument/SynthNode";
 import { SamplerNode, SamplerNodeRenderer, SamplerNodeSerializer } from "./instrument/SamplerNode";
 import { StepSeqNode, StepSeqNodeRenderer, StepSeqNodeSerializer } from "./instrument/StepSeqNode";
+import { VstInstrumentNode, VstInstrumentNodeRenderer, VstInstrumentNodeSerializer } from "./instrument/VstInstrumentNode";
 import { KeyboardNode, KeyboardNodeRenderer, KeyboardNodeSerializer } from "./note/KeyboardNode";
 
 /** Represents any kind of node (module) provided by Vestige. */
@@ -36,6 +38,7 @@ export type VestigeNode =
     StepSeqNode |
     SamplerNode |
     SynthNode |
+    VstInstrumentNode |
 
     FilterNode |
     ReverbNode |
@@ -44,6 +47,7 @@ export type VestigeNode =
     PhaserNode |
     ShimmerNode |
     StereoWidenerNode |
+    VstEffectNode |
     
     LfoNode |
     MixNode |
@@ -71,6 +75,7 @@ export const VESTIGE_NODE_TYPES = {
     "synth": SynthNodeRenderer,
     "sampler": SamplerNodeRenderer,
     "step-seq": StepSeqNodeRenderer,
+    "vst-instrument": VstInstrumentNodeRenderer,
 
     "filter": FilterNodeRenderer,
     "reverb": ReverbNodeRenderer,
@@ -79,6 +84,7 @@ export const VESTIGE_NODE_TYPES = {
     "chorus": ChorusNodeRenderer,
     "phaser": PhaserNodeRenderer,
     "stereo-widener": StereoWidenerNodeRenderer,
+    "vst-effect": VstEffectNodeRenderer,
 
     "lfo": LfoNodeRenderer,
     "mix": MixNodeRenderer,
@@ -98,6 +104,7 @@ export const VESTIGE_NODE_SERIALIZERS: NodeDataSerializer<any>[] = [
     new SynthNodeSerializer(),
     new SamplerNodeSerializer(),
     new StepSeqNodeSerializer(),
+    new VstInstrumentNodeSerializer(),
 
     new FilterNodeSerializer(),
     new ReverbNodeSerializer(),
@@ -106,6 +113,7 @@ export const VESTIGE_NODE_SERIALIZERS: NodeDataSerializer<any>[] = [
     new ChorusNodeSerializer(),
     new PhaserNodeSerializer(),
     new StereoWidenerNodeSerializer(),
+    new VstEffectNodeSerializer(),
 
     new LfoNodeSerializer(),
     new MixNodeSerializer(),

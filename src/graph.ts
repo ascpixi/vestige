@@ -41,6 +41,20 @@ export abstract class NodeData implements Record<string, unknown> {
     beforeRender?(): Promise<void> | void;
 
     /**
+     * Called after an offline render. Nodes created for the render aren't used
+     * afterwards, so this is the place to release any resources they hold.
+     */
+    afterRender?(): Promise<void> | void;
+
+    /**
+     * If implemented, offline renders are suspended after every block of
+     * `BLOCK_SIZE` frames (as defined in `vst/protocol.ts`), and only resumed
+     * after the returned promise resolves. `count` is the number of blocks
+     * rendered so far.
+     */
+    waitForRenderedBlocks?(count: number): Promise<void>;
+
+    /**
      * Called on each Tone.js tick. A tick occurs on a fixed interval, independent
      * on the graph tick rate, when the audio is playing or being rendered offline.
      * The `time` parameter represents the time, in seconds, since the start of playback.

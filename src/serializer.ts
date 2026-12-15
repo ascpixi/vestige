@@ -18,7 +18,7 @@ export interface NodeDataSerializer<TIn> {
     serialize(obj: TIn): unknown;
 
     /** Deserializes the data of a node. */
-    deserialize(serialized: ReturnType<this["serialize"]>): TIn | Promise<TIn>;
+    deserialize(serialized: Awaited<ReturnType<this["serialize"]>>): TIn | Promise<TIn>;
 }
 
 /**
@@ -29,7 +29,7 @@ export abstract class NullNodeDataSerializer<TIn> implements NodeDataSerializer<
     abstract type: string;
 
     serialize(_: TIn) { return {}; }
-    deserialize(_: ReturnType<this["serialize"]>) { return this.make(); }
+    deserialize(_: Awaited<ReturnType<this["serialize"]>>) { return this.make(); }
 
     abstract make(): TIn;
 }
@@ -88,10 +88,10 @@ interface SerializedProject {
     edges: SerializedEdge[];
 }
 
-function serializeNode(
+async function serializeNode(
     node: AbstractVestigeNode,
     serializers: NodeDataSerializer<any>[]
-): SerializedNode {
+): Promise<SerializedNode> {
     assert(node.type, `The node ${node.id} is missing its type`);
 
     const serializer = serializers.find(x => x.type == node.type);
@@ -102,7 +102,7 @@ function serializeNode(
         x: node.position.x,
         y: node.position.y,
         i: node.id,
-        d: serializer.serialize(node.data)
+        d: await serializer.serialize(node.data)
     };
 }
 
@@ -151,14 +151,14 @@ export async function marshalProject(
     edges: flow.Edge[],
     serializers: NodeDataSerializer<any>[]
 ): Promise<SerializedProject> {
-    const srlNodes: SerializedNode[] = [
+    const srlNodes: SerializedNode[] = await Promise.all([
         // The "final" node is required to be first.
         serializeNode(nodes.find(x => x.type == "final")!, serializers),
 
         // We serialize all other nodes normally.
         ...nodes.filter(x => x.type != "final")
             .map(x => serializeNode(x, serializers))
-    ];
+    ]);
 
     const srlEdges: SerializedEdge[] = edges.map(x => serializeEdge(x));
 
@@ -380,7 +380,7 @@ export abstract class FlatNodeDataSerializer<TIn> implements NodeDataSerializer<
         return serialized;
     }
 
-    deserialize(serialized: ReturnType<this["serialize"]>): TIn | Promise<TIn> {
+    deserialize(serialized: Awaited<ReturnType<this["serialize"]>>): TIn | Promise<TIn> {
         this.beforeDeserialize?.();
         const data = this.dataFactory();
 

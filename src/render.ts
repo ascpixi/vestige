@@ -2,9 +2,11 @@ import * as tone from "tone";
 import * as flow from "@xyflow/react";
 
 import { VESTIGE_NODE_SERIALIZERS, VestigeNode } from "./nodes";
-import { graphFromExisting } from "./graph";
+import { graphFromExisting, VestigeGraph } from "./graph";
 import { promptToSaveFile } from "./environment";
 import { marshalProject, unmarshalProject } from "./serializer";
+import { assert } from "./util";
+import { BLOCK_SIZE } from "./vst/protocol";
 
 /**
  * Renders a project in offline-mode (not in real-time), and prompts the user
@@ -26,14 +28,24 @@ export async function renderOffline(
     // for each node.
     const marshalled = await marshalProject(nodes, edges, VESTIGE_NODE_SERIALIZERS);
 
+    let renderedGraph: VestigeGraph | null = null;
+
     const buffer = await tone.Offline(async (ctx) => {
         const { nodes, edges } = await unmarshalProject(marshalled, VESTIGE_NODE_SERIALIZERS);
         console.log(`⌛ Marshalling/unmarshalling took ${performance.now() - marshalStart}ms`);
         
         const graph = graphFromExisting(nodes, edges);
+        renderedGraph = graph;
 
         for (const node of graph.nodes) {
             await node.data.beforeRender?.();
+        }
+
+        const syncedNodes = graph.nodes.filter(x => x.data.waitForRenderedBlocks);
+        if (syncedNodes.length != 0) {
+            suspendAfterEveryBlock(ctx, length, count => Promise.all(
+                syncedNodes.map(x => x.data.waitForRenderedBlocks!(count))
+            ));
         }
 
         let tickIdx = 0;
@@ -54,6 +66,10 @@ export async function renderOffline(
             }
         });
     }, length, 2, 48000);
+
+    for (const node of (renderedGraph as VestigeGraph | null)?.nodes ?? []) {
+        await node.data.afterRender?.();
+    }
 
     const audio = buffer.get()!;
 
@@ -92,6 +108,60 @@ export async function renderOffline(
         "wav",
         "audio/wav"
     );
+}
+
+/**
+ * Suspends an offline render after every block of `BLOCK_SIZE` frames, and
+ * resumes it once `wait` resolves. `wait` is given the number of blocks
+ * rendered so far.
+ */
+function suspendAfterEveryBlock(
+    context: tone.OfflineContext,
+    length: number,
+    wait: (count: number) => Promise<unknown>
+) {
+    const native = nativeOfflineContext(context);
+
+    function suspendAfter(count: number) {
+        // Browsers round suspension times up to the next render quantum. We aim
+        // half a frame early, so that floating-point errors can't make us land
+        // one render quantum late.
+        const time = (count * BLOCK_SIZE - 0.5) / native.sampleRate;
+        if (time >= length)
+            return;
+
+        native.suspend(time).then(async () => {
+            await wait(count);
+
+            // The next suspension has to be scheduled before resuming, or the
+            // render might already be past it.
+            suspendAfter(count + 1);
+            await native.resume();
+        });
+    }
+
+    suspendAfter(1);
+}
+
+/**
+ * Returns the native `OfflineAudioContext` behind a Tone.js offline context.
+ * Tone.js wraps contexts with standardized-audio-context, which doesn't expose
+ * `suspend` for offline contexts, but keeps the native context in a private field.
+ */
+function nativeOfflineContext(context: tone.OfflineContext): OfflineAudioContext {
+    const raw = context.rawContext as unknown as Partial<OfflineAudioContext> & {
+        _nativeOfflineAudioContext?: OfflineAudioContext
+    };
+
+    if (typeof raw.suspend == "function")
+        return raw as OfflineAudioContext;
+
+    assert(
+        raw._nativeOfflineAudioContext,
+        "Could not find the native offline audio context. Did standardized-audio-context change its internals?"
+    );
+
+    return raw._nativeOfflineAudioContext;
 }
 
 function audioBufferToWave(audio: AudioBuffer, gain: number = 1) {
