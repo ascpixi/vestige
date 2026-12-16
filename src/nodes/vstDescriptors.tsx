@@ -13,6 +13,9 @@ export function vstPluginDescriptor(plugin: PluginEntry): NodeTypeDescriptor {
   return {
     displayName: plugin.name,
     icon: cls => <RiPlugLine className={cls}/>,
+
+    // We can't say anything about plugins that the plugins can't say better.
+    help: null,
     create(x, y) {
       const node = plugin.kind == "instrument"
         ? createVstInstrumentNode(x, y)

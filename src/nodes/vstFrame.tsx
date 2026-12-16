@@ -8,7 +8,7 @@ import { ExposedParameter, useVstStatus, vstParamHandleId, VstNodeState } from "
 
 import { NodePort } from "../components/NodePort";
 import { SliderField } from "../components/SliderField";
-import { NodeHeaderActions } from "../components/VestigeNodeBase";
+import { NodeRemoveButton, useNodeDisposer } from "../components/VestigeNodeBase";
 
 /** The width of a VST node without an editor, in pixels. Equal to the width of other nodes. */
 const NODE_WIDTH = 400;
@@ -43,6 +43,7 @@ export function VstNodeFrame({ id, vst, title }: {
 }) {
   const status = useVstStatus(vst);
   const plugin = vst.plugin;
+  useNodeDisposer(id, () => vst.dispose());
 
   const editorArea = useRef<HTMLDivElement>(null);
   const editorSize = vst.editorSize;
@@ -72,14 +73,17 @@ export function VstNodeFrame({ id, vst, title }: {
 
   return (
     <div
-      className="flex flex-col text-xs border border-solid border-gray-200 rounded-2xl bg-white shadow-[0_7px_9px_0_rgba(0,0,0,0.02)]"
+      className="vestige-node flex flex-col text-xs border border-solid border-gray-200 rounded-2xl bg-white shadow-[0_7px_9px_0_rgba(0,0,0,0.02)]"
       style={{ width }}
     >
       <NodePort nodeId={id} kind="input" align="center" {...inputPort}>
         <NodePort nodeId={id} handleId={SIGNAL_OUTPUT_HID} kind="output" type="signal" align="center" title={outputTitle}>
-          <header className="flex items-center justify-between gap-4 h-12 px-4 border-b border-solid border-gray-200 rounded-t-2xl">
+          <header className="flex items-center justify-between gap-4 h-12 pl-4 pr-3 border-b border-solid border-gray-200 rounded-t-2xl">
             <span className="font-semibold truncate">{vst.name ?? title}</span>
-            <NodeHeaderActions id={id} onRemove={() => vst.dispose()} />
+
+            <div className="flex items-center text-gray-400">
+              <NodeRemoveButton id={id}/>
+            </div>
           </header>
         </NodePort>
       </NodePort>
@@ -368,29 +372,34 @@ function toRect(rect: DOMRect): EditorRect {
 }
 
 /**
+ * The number of points along each side of an editor that we check for things
+ * drawn over it. Menus are a few hundred pixels across, so they can't slip
+ * between the points of even the largest editors.
+ */
+const COVER_CHECK_POINTS = 6;
+
+/**
  * Returns `true` if something on the page (like a menu, a dialog, or another
- * node) is drawn over the visible part of `element`. We check the center and
- * the corners, which catches everything that matters in practice.
+ * node) is drawn over the visible part of `element`. We check a grid of points
+ * that covers it, edges included.
  */
 function isCovered(element: HTMLElement, visible: EditorRect) {
   const inset = 2;
-  const left = visible.x + inset;
-  const top = visible.y + inset;
-  const right = visible.x + visible.width - inset;
-  const bottom = visible.y + visible.height - inset;
+  const width = visible.width - inset * 2;
+  const height = visible.height - inset * 2;
 
-  const points = [
-    [visible.x + visible.width / 2, visible.y + visible.height / 2],
-    [left, top],
-    [right, top],
-    [left, bottom],
-    [right, bottom]
-  ];
+  for (let i = 0; i < COVER_CHECK_POINTS; i++) {
+    for (let j = 0; j < COVER_CHECK_POINTS; j++) {
+      const x = visible.x + inset + width * i / (COVER_CHECK_POINTS - 1);
+      const y = visible.y + inset + height * j / (COVER_CHECK_POINTS - 1);
 
-  return points.some(([x, y]) => {
-    const hit = document.elementFromPoint(x, y);
-    return !hit || !element.contains(hit);
-  });
+      const hit = document.elementFromPoint(x, y);
+      if (!hit || !element.contains(hit))
+        return true;
+    }
+  }
+
+  return false;
 }
 
 /**
