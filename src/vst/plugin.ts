@@ -208,6 +208,12 @@ export class VstPlugin {
                 });
             }
 
+            await invoke("vst_activate", {
+                instance: info.id,
+                sampleRate: context.sampleRate,
+                offline
+            });
+
             await addProcessorModule(context);
 
             const processorOptions: ProcessorOptions = {

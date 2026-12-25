@@ -287,6 +287,19 @@ pub fn vst_get_state(host: State<'_, VstHost>, instance: u32) -> Result<Response
     Ok(Response::new(host.instance(instance)?.state()))
 }
 
+/// Activates a plugin, so that it's ready to process audio at `sample_rate`. Audio
+/// streams do this on their own, but plugins also expect to be active before their
+/// editors are shown.
+#[tauri::command]
+pub fn vst_activate(
+    host: State<'_, VstHost>,
+    instance: u32,
+    sample_rate: f64,
+    offline: bool,
+) -> Result<(), String> {
+    host.instance(instance)?.prepare(sample_rate, offline)
+}
+
 /// Restores the state of a plugin. The state is passed as the raw body of the
 /// request, and the instance ID in the `vst-instance` header.
 #[tauri::command]

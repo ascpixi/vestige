@@ -38,6 +38,7 @@ pub fn run() {
             vst::vst_edit_parameter,
             vst::vst_get_state,
             vst::vst_set_state,
+            vst::vst_activate,
             vst::vst_show_editor,
             vst::vst_place_editor,
         ])
