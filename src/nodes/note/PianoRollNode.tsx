@@ -10,7 +10,7 @@ import { useBoundState } from "../../hooks";
 import { includeUnique } from "../../util";
 import { MOD_KEY } from "../../environment";
 import { DEFAULT_BPM, MAX_BPM, MIN_BPM } from "../../transport";
-import { divisionTicks, heldPitches, Pattern, PatternNote, patternPosition, secondsToTicks } from "../../pianoRoll";
+import { divisionTicks, heldPitches, Pattern, PatternNote, patternPosition, REPEAT_GAP, secondsToTicks } from "../../pianoRoll";
 
 import { NodePort } from "../../components/NodePort";
 import { PlainField } from "../../components/PlainField";
@@ -24,11 +24,6 @@ const MIN_PATTERN_LENGTH = divisionTicks("1/32");
 
 /** The length of the pattern of new nodes, in ticks. */
 const DEFAULT_PATTERN_LENGTH = divisionTicks("2bar");
-
-/** The time between two consecutive notes of the same pitch, in seconds. */
-// Instruments only see a repeated note if the graph gets traced at least once while it's released.
-// This should be larger than the interval between two traces.
-const REPEAT_GAP = 0.025;
 
 export class PianoRollGenerator implements PlainNoteGenerator, Pattern {
   inputs = 0 as const;

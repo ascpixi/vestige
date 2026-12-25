@@ -8,6 +8,11 @@ export const TICKS_PER_BEAT = 840;
 /** The highest MIDI pitch. */
 export const MAX_PITCH = 127;
 
+/** The time between two consecutive notes of the same pitch, in seconds. */
+// Instruments only see a repeated note if the graph gets traced at least once while it's released.
+// This should be larger than the interval between two traces.
+export const REPEAT_GAP = 0.025;
+
 /** Represents a single note of a `Pattern`. */
 export interface PatternNote {
     /** The MIDI pitch of the note. */

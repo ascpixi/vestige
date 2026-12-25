@@ -5,33 +5,36 @@ import { RiDice3Fill } from "@remixicon/react";
 import type { NodeTypeDescriptor } from "..";
 import { makeNodeFactory } from "../basis";
 import { NOTE_INPUT_HID_MAIN, NOTE_OUTPUT_HID, NoteGeneratorNodeData, ParametricNoteGenerator } from "../../graph";
-import { assert, match } from "../../util";
+import { assert } from "../../util";
 import { FlatNodeDataSerializer } from "../../serializer";
 import { useBoundState, useNoteGeneratorSync, useTempoSync } from "../../hooks";
 
 import { NodePort } from "../../components/NodePort";
 import { PlainField } from "../../components/PlainField";
-import { SelectField } from "../../components/SelectField";
 import { VestigeNodeBase } from "../../components/VestigeNodeBase";
 import { SliderField } from "../../components/SliderField";
-import { clearViz, hLine, LABEL_HEIGHT, LABEL_MARGIN, VIZ_COLORS, VizCanvas, vizLabel, vLine } from "../../components/viz/VizCanvas";
+import { CheckboxField } from "../../components/CheckboxField";
+import { ArpeggioRoll } from "../../components/ArpeggioRoll";
+import { ArpeggioLaneEditor, ArpeggioStepEditor } from "../../components/ArpeggioEditor";
 import { midiToName } from "../../audioUtil";
+import { REPEAT_GAP } from "../../pianoRoll";
 import { DEFAULT_BPM, divisionLength } from "../../transport";
+import { Arpeggio, ArpSteps, CLASSIC_PRESETS, CUSTOM_PRESET, heldArpPitches, makeNeutralLanes, MAX_ARP_OCTAVES, RANDOM_PRESET, SHUFFLE_PRESET, TRANCE_PRESETS } from "../../arpeggio";
 import { DivisionField, SyncToggle } from "../../components/TempoSync";
 
 const MIN_SPEED = 0.05;
 const MAX_SPEED = 2;
 
-type Style = "UP" | "DOWN" | "RANDOM";
 type NoteInputHandle = typeof NOTE_INPUT_HID_MAIN; // we only accept one note input (the main one)
 
-function fract(x: number) {
-  return x - Math.floor(x);
-}
-
-export class ArpeggiatorGenerator implements ParametricNoteGenerator<NoteInputHandle> {
+export class ArpeggiatorGenerator implements ParametricNoteGenerator<NoteInputHandle>, Arpeggio {
   inputs = 1 as const;
-  style: Style = "UP";
+  preset = "UP";
+  customSteps: ArpSteps = [];
+  octaves = 1;
+  lanes = makeNeutralLanes();
+  swing = 0;
+  retrigger = true;
   speed = 0.25;
   sync = false;
   division = "1/16";
@@ -40,51 +43,58 @@ export class ArpeggiatorGenerator implements ParametricNoteGenerator<NoteInputHa
   lastInput: number[] = [];
   lastTime: number = 0;
 
-  /** The duration of a single note, in seconds. */
+  /** The last input that had any notes. */
+  lastChord: number[] = [];
+
+  /** If `true`, the arpeggiator has received its input since the start of playback. */
+  playing = false;
+
+  /** The duration of a single step, in seconds. */
   get stepLength() {
     return this.sync ? divisionLength(this.division, this.bpm) : this.speed;
   }
 
-  /** Gets the index of the note, out of `noteCount` sorted notes, that is played at `time`. */
-  indexAt(time: number, noteCount: number) {
-    const step = this.stepLength;
-
-    // https://www.desmos.com/calculator/rgyhezrleq
-    return match(this.style, {
-      "UP": Math.floor(((1 / step) * time)) % noteCount,
-      "DOWN": -Math.floor(((1 / step) * time) % noteCount) + (noteCount - 1),
-      "RANDOM": Math.floor(
-        fract(
-          Math.sin(Math.floor(time / step))
-          * (Math.sin((Math.floor(time / 64) + 1) * 456.341) * 456735.4352)
-        )
-        * noteCount
-      )
-    });
+  /** The time since the start of playback, in steps. */
+  get position() {
+    return this.lastTime / this.stepLength;
   }
 
   generate(time: number, inputs: Map<NoteInputHandle, number[]>): number[] {
-    let input = inputs.get("in-notes-main");
+    const input = inputs.get("in-notes-main");
     assert(input, "no 'in-notes-main' input was provided");
 
+    this.playing = true;
     this.lastTime = time;
-    
-    if (input.length == 0) {
-      this.lastInput = [];
-      this.lastNotes = [];
-      return this.lastNotes;
+    this.lastInput = [...input].sort((a, b) => a - b);
+
+    if (input.length != 0) {
+      this.lastChord = this.lastInput;
     }
 
-    input = [...input].sort((a, b) => a - b);
-    this.lastInput = input;
+    this.lastNotes = heldArpPitches(
+      this,
+      this.lastInput,
+      this.position,
+      REPEAT_GAP / this.stepLength
+    );
 
-    this.lastNotes = [input[this.indexAt(time, input.length)]];
     return this.lastNotes;
+  }
+
+  /** Forgets the current position. Should be called when playback stops. */
+  resetPosition() {
+    this.playing = false;
+    this.lastTime = 0;
+    this.lastNotes = [];
   }
 }
 
 export class ArpeggiatorNodeData extends NoteGeneratorNodeData<NoteInputHandle> {
   generator = new ArpeggiatorGenerator();
+
+  onPlaybackStop() {
+    this.generator.resetPosition();
+  }
 };
 
 export class ArpeggiatorNodeSerializer extends FlatNodeDataSerializer<ArpeggiatorNodeData> {
@@ -92,13 +102,27 @@ export class ArpeggiatorNodeSerializer extends FlatNodeDataSerializer<Arpeggiato
   dataFactory = () => new ArpeggiatorNodeData();
 
   spec = {
-    m: this.prop(self => self.generator).with("style"),
+    m: this.prop(self => self.generator).with("preset"),
     s: this.prop(self => self.generator).with("speed"),
     y: this.prop(self => self.generator).with("sync", false), // since Vestige 0.6.0
     v: this.prop(self => self.generator).with("division", "1/16"), // since Vestige 0.6.0
-    t: this.prop(self => self.generator).with("bpm", DEFAULT_BPM) // since Vestige 0.6.0
+    t: this.prop(self => self.generator).with("bpm", DEFAULT_BPM), // since Vestige 0.6.0
+    c: this.prop(self => self.generator).with("customSteps", []), // since Vestige 0.6.0
+    o: this.prop(self => self.generator).with("octaves", 1), // since Vestige 0.6.0
+    l: this.prop(self => self.generator).with("lanes", makeNeutralLanes()), // since Vestige 0.6.0
+    w: this.prop(self => self.generator).with("swing", 0), // since Vestige 0.6.0
+
+    // Repeated notes used to be held. We keep it that way for older projects.
+    r: this.prop(self => self.generator).with("retrigger", false) // since Vestige 0.6.0
   };
 }
+
+const CONTROLS: [string, string][] = [
+  ["Click", "set the note of a step, or remove it"],
+  ["Drag", "draw across many steps"],
+  ["Shift+click", "add another note to a step"],
+  ["Right click", "clear a step"]
+];
 
 export type ArpeggiatorNode = flow.Node<ArpeggiatorNodeData, "arpeggiator">;
 
@@ -110,133 +134,72 @@ export const ARPEGGIATOR_NOTE_DESCRIPTOR = {
   displayName: "Arpeggiator",
   icon: cls => <RiDice3Fill className={cls}/>,
   help: <>
-    The <b>arpeggiator</b> node breaks down a chord into individual notes, creating what is commonly
-    called an <b>arpeggio</b>. The <b>order</b> determines which note is played next, and
-    the <b>step</b> is how long each note lasts.
+    <p>
+      The <b>arpeggiator</b> node breaks down a chord into individual notes, creating what is commonly
+      called an <b>arpeggio</b>. The <b>pattern</b> determines which notes are played next, and
+      the <b>step</b> is how long each of them lasts.
+    </p>
+
+    <p>
+      Each row of the pattern is a note of the chord, starting from the lowest one. Rows above the
+      chord repeat it an octave higher. When you edit a built-in pattern, it becomes your
+      own <b>custom</b> pattern, and replaces the previous one.
+    </p>
+
+    <p>
+      The lanes below the pattern change the <b>octave</b>, <b>semitones</b>, <b>gate</b> (length)
+      and <b>repeats</b> of each step. Every lane can have a different amount of steps, which makes
+      the arpeggio take longer to repeat.
+    </p>
+
+    <table className="w-full mt-3">
+      <tbody>
+        {
+          CONTROLS.map(([keys, action]) => (
+            <tr key={keys}>
+              <td className="py-1.5 pr-3 whitespace-nowrap"><kbd className="kbd kbd-xs">{keys}</kbd></td>
+              <td className="py-1.5 text-gray-600">{action}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
   </>,
   create: createArpeggiatorNode
 } satisfies NodeTypeDescriptor;
 
-/** The amount of already played steps displayed by the piano roll. */
-const ROLL_PAST_STEPS = 4;
-
-/** The amount of upcoming steps displayed by the piano roll. */
-const ROLL_FUTURE_STEPS = 12;
-
-/** The width of the part of the piano roll with note names, in pixels. */
-const ROLL_GUTTER = 34;
-
-/** The height of the lowest row that has enough room for its note name, in pixels. */
-const MIN_LABELED_HEIGHT = 10;
-
-/** The distance between notes and the edges of their cells, in pixels. */
-const NOTE_MARGIN = 1.5;
-
-/** The corner radius of notes, in pixels. */
-const NOTE_RADIUS = 2;
-
-/**
- * Gets the color of a note that plays from `start` to `end`, with `now` being the
- * current time.
- */
-function stepColor(start: number, end: number, now: number) {
-  if (end <= now)
-    return VIZ_COLORS.primarySoft;
-
-  if (start > now)
-    return VIZ_COLORS.primaryFaint;
-
-  return VIZ_COLORS.primary;
-}
-
-/** Displays the recent and upcoming notes of an arpeggiator. */
-function ArpeggiatorRoll({ gen }: { gen: ArpeggiatorGenerator }) {
-  function draw(ctx: CanvasRenderingContext2D, width: number, height: number) {
-    clearViz(ctx, width, height);
-
-    const input = gen.lastInput;
-    const noteCount = input.length;
-
-    if (noteCount == 0) {
-      vizLabel(
-        ctx,
-        "no input",
-        width / 2,
-        (height - LABEL_HEIGHT) / 2,
-        "center"
-      );
-
-      return;
-    }
-
-    const rowHeight = height / noteCount;
-    const rollWidth = width - ROLL_GUTTER;
-    const now = gen.lastTime;
-    const span = (ROLL_PAST_STEPS + ROLL_FUTURE_STEPS) * gen.stepLength;
-    const start = now - ROLL_PAST_STEPS * gen.stepLength;
-    const timeToX = (t: number) => ROLL_GUTTER + ((t - start) / span) * rollWidth;
-
-    for (let row = 0; row < noteCount; row++) {
-      const y = height - (row + 1) * rowHeight;
-
-      if (row != 0) {
-        hLine(ctx, y + rowHeight, width);
-      }
-
-      if (rowHeight >= MIN_LABELED_HEIGHT) {
-        const labelY = y + (rowHeight - LABEL_HEIGHT) / 2;
-        vizLabel(ctx, midiToName(input[row]), LABEL_MARGIN, labelY);
-      }
-    }
-
-    vLine(ctx, ROLL_GUTTER, height, VIZ_COLORS.muted);
-
-    const firstStep = Math.floor(start / gen.stepLength);
-    for (let step = firstStep; step * gen.stepLength < start + span; step++) {
-      const stepStart = step * gen.stepLength;
-      const stepEnd = stepStart + gen.stepLength;
-      const row = gen.indexAt(stepStart + (gen.stepLength / 2), noteCount);
-
-      const left = Math.max(ROLL_GUTTER, timeToX(stepStart));
-      const right = Math.min(width, timeToX(stepEnd));
-      if (right <= left)
-        continue;
-
-      ctx.fillStyle = stepColor(stepStart, stepEnd, now);
-
-      const y = height - (row + 1) * rowHeight;
-      ctx.beginPath();
-      ctx.roundRect(
-        left + NOTE_MARGIN,
-        y + NOTE_MARGIN,
-        right - left - NOTE_MARGIN * 2,
-        rowHeight - NOTE_MARGIN * 2,
-        NOTE_RADIUS
-      );
-      ctx.fill();
-    }
-
-    vLine(ctx, timeToX(now), height, VIZ_COLORS.primary);
-  }
-
-  return <VizCanvas draw={draw} height={104} />;
-}
-
 export const ArpeggiatorNodeRenderer = memo(function ArpeggiatorNodeRenderer(
   { id, data }: flow.NodeProps<flow.Node<ArpeggiatorNodeData>>
 ) {
-  const [style, setStyle] = useBoundState(data.generator, "style");
-  const [speed, setSpeed] = useBoundState(data.generator, "speed");
+  const gen = data.generator;
+
+  const [preset, setPreset] = useBoundState(gen, "preset");
+  const [, setCustomSteps] = useBoundState(gen, "customSteps");
+  const [octaves, setOctaves] = useBoundState(gen, "octaves");
+  const [, setLanes] = useBoundState(gen, "lanes");
+  const [swing, setSwing] = useBoundState(gen, "swing");
+  const [retrigger, setRetrigger] = useBoundState(gen, "retrigger");
+  const [speed, setSpeed] = useBoundState(gen, "speed");
   const { sync, onSyncChange, division, setDivision, bpm, setBpm } = useTempoSync(
-    data.generator,
+    gen,
     () => speed
   );
 
-  const notes = useNoteGeneratorSync(() => data.generator.lastNotes);
+  const notes = useNoteGeneratorSync(() => gen.lastNotes);
+
+  function getPlayedPosition() {
+    return gen.playing ? gen.position : null;
+  }
+
+  function handleStepsChange(steps: ArpSteps) {
+    setCustomSteps(steps);
+    setPreset(CUSTOM_PRESET);
+  }
 
   return (
     <VestigeNodeBase
       id={id} onRemove={() => {}}
+      className="w-[520px]"
       name="Arpeggiator"
       help={ARPEGGIATOR_NOTE_DESCRIPTOR.help}
     >
@@ -253,23 +216,61 @@ export const ArpeggiatorNodeRenderer = memo(function ArpeggiatorNodeRenderer(
 
         <div className="flex flex-col gap-1">
           <div className="flex justify-between items-baseline">
-            <span className="font-semibold">pattern</span>
+            <span className="font-semibold">preview</span>
             <span className={`tabular-nums font-semibold ${notes.length == 0 ? "text-gray-400" : "text-primary"}`}>
-              { notes.length == 0 ? "-" : midiToName(notes[0]) }
+              { notes.length == 0 ? "-" : notes.map(midiToName).join(" ") }
             </span>
           </div>
 
-          <ArpeggiatorRoll gen={data.generator} />
+          <ArpeggioRoll
+            arp={gen}
+            chord={() => gen.lastInput}
+            position={() => gen.position}
+          />
         </div>
 
-        <SelectField
-          name="order"
-          value={style} onChange={x => setStyle(x as Style)} 
+        <ArpeggioStepEditor
+          arp={gen}
+          chord={() => gen.lastChord}
+          position={getPlayedPosition}
+          onChange={handleStepsChange}
         >
-          <option value="UP">up</option>
-          <option value="DOWN">down</option>
-          <option value="RANDOM">random</option>
-        </SelectField>
+          <label className="flex items-center gap-2">
+            <span className="font-semibold">pattern</span>
+
+            <select
+              value={preset} onChange={ev => setPreset(ev.target.value)}
+              className="nodrag select select-primary select-sm w-52"
+            >
+              { gen.customSteps.length == 0 ? <></> : <option value={CUSTOM_PRESET}>custom</option> }
+
+              <optgroup label="classic">
+                { CLASSIC_PRESETS.map(x => <option key={x.id} value={x.id}>{x.name}</option>) }
+              </optgroup>
+
+              <optgroup label="trance">
+                { TRANCE_PRESETS.map(x => <option key={x.id} value={x.id}>{x.name}</option>) }
+              </optgroup>
+
+              <optgroup label="random">
+                <option value={RANDOM_PRESET}>random</option>
+                <option value={SHUFFLE_PRESET}>random (no repeats)</option>
+              </optgroup>
+            </select>
+          </label>
+        </ArpeggioStepEditor>
+
+        <ArpeggioLaneEditor arp={gen} position={getPlayedPosition} onChange={setLanes} />
+
+        {
+          preset == CUSTOM_PRESET ? <></> : (
+            <SliderField
+              name="octaves"
+              value={octaves} onChange={setOctaves}
+              min={1} max={MAX_ARP_OCTAVES}
+            />
+          )
+        }
 
         {
           sync ? (
@@ -291,6 +292,17 @@ export const ArpeggiatorNodeRenderer = memo(function ArpeggiatorNodeRenderer(
             />
           )
         }
+
+        <SliderField
+          name="swing"
+          value={swing * 100} onChange={x => setSwing(x / 100)}
+          min={0} max={100} isPercentage
+        />
+
+        <CheckboxField
+          name="retrigger repeated notes"
+          value={retrigger} onChange={setRetrigger}
+        />
       </div>
     </VestigeNodeBase>
   );

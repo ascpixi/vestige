@@ -193,6 +193,15 @@ export function sqr(x: number) {
     return x * x;
 }
 
+function gcd(a: number, b: number): number {
+    return b == 0 ? a : gcd(b, a % b);
+}
+
+/** Returns the least common multiple of two positive integers. */
+export function lcm(a: number, b: number) {
+    return a / gcd(a, b) * b;
+}
+
 /**
  * Returns an array with all integers in the range of `[min, max]`, inclusive.
  * For example, for `range(0, 4)`, this function returns `[0, 1, 2, 3, 4]`.

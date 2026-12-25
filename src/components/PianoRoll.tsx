@@ -1,13 +1,13 @@
 import React, { useEffect, useRef } from "react";
 import { RiExpandWidthLine, RiGridLine } from "@remixicon/react";
 
-import { midiToName, SHARP_MIDI_NOTES } from "../audioUtil";
+import { isSharp, midiToName } from "../audioUtil";
 import { beatsToTicks, divisionTicks, MAX_PITCH, moveNotes, noteAt, noteEnd, Pattern, PatternNote, repeatNotes, resizeNotes, snapTicks, TICKS_PER_BEAT } from "../pianoRoll";
 import { NOTE_DIVISIONS } from "../transport";
 import { clamp, Point, range } from "../util";
 
 import { EditableValue } from "./EditableValue";
-import { clearViz, hLine, LABEL_MARGIN, VIZ_COLORS, VizCanvas, vLine } from "./viz/VizCanvas";
+import { clearViz, hLine, LABEL_MARGIN, pointOnCanvas, VIZ_COLORS, VizCanvas, vLine } from "./viz/VizCanvas";
 
 /** The width of the piano keys, in pixels. */
 const KEYS_WIDTH = 64;
@@ -53,7 +53,6 @@ const EDGE_WIDTH = 8;
 const MIN_LABELED_WIDTH = 32;
 
 const COLORS = {
-  sharpRow: "#f0f0f0",
   sharpKey: "#404040",
   naturalKey: "#ffffff",
   outside: "rgba(0, 0, 0, 0.06)",
@@ -85,10 +84,6 @@ type DragHandler = (to: RollPoint, step: number) => void;
 
 /** The notes that were last copied from any piano roll. */
 let copiedNotes: PatternNote[] = [];
-
-function isSharp(pitch: number) {
-  return SHARP_MIDI_NOTES.includes(pitch % 12);
-}
 
 /** Gets the notes inside of the rectangle formed by the two given points. */
 function notesBetween(notes: PatternNote[], from: RollPoint, to: RollPoint) {
@@ -217,12 +212,7 @@ export function PianoRoll({
 
   function locate(ev: MouseEvent | React.MouseEvent): RollPoint {
     const canvas = containerRef.current!.querySelector("canvas")!;
-    const bounds = canvas.getBoundingClientRect();
-
-    // The canvas might be scaled, as the user can zoom the entire graph.
-    const scale = canvas.offsetWidth / bounds.width;
-    const x = (ev.clientX - bounds.left) * scale - canvas.clientLeft;
-    const y = (ev.clientY - bounds.top) * scale - canvas.clientTop;
+    const { x, y } = pointOnCanvas(ev, canvas);
 
     const { scrollTicks, scrollY } = view.current!;
     const row = Math.floor((y - RULER_HEIGHT + scrollY) / ROW_HEIGHT);
@@ -271,7 +261,7 @@ export function PianoRoll({
         continue;
 
       if (isSharp(pitch)) {
-        ctx.fillStyle = COLORS.sharpRow;
+        ctx.fillStyle = VIZ_COLORS.sharpRow;
         ctx.fillRect(KEYS_WIDTH, y, width - KEYS_WIDTH, ROW_HEIGHT);
       }
 

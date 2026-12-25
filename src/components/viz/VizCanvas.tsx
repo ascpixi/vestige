@@ -20,7 +20,8 @@ export const VIZ_COLORS = {
   muted: "#d4d4d4",
   primary: "#e8137a",
   primaryFaint: "rgba(232, 19, 122, 0.14)",
-  primarySoft: "rgba(232, 19, 122, 0.35)"
+  primarySoft: "rgba(232, 19, 122, 0.35)",
+  sharpRow: "#f0f0f0"
 } as const;
 
 let primaryResolved = false;
@@ -120,6 +121,22 @@ export function VizCanvas({ draw, height, className }: {
   );
 }
 
+/** Converts the position of a mouse event to the coordinate space of the given canvas. */
+export function pointOnCanvas(
+  ev: { clientX: number, clientY: number },
+  canvas: HTMLCanvasElement
+): Point {
+  const bounds = canvas.getBoundingClientRect();
+
+  // The canvas might be scaled, as the user can zoom the entire graph.
+  const scale = canvas.offsetWidth / bounds.width;
+
+  return {
+    x: (ev.clientX - bounds.left) * scale - canvas.clientLeft,
+    y: (ev.clientY - bounds.top) * scale - canvas.clientTop
+  };
+}
+
 /** Clears the canvas and fills it with the visualization background. */
 export function clearViz(ctx: CanvasRenderingContext2D, width: number, height: number) {
   ctx.clearRect(0, 0, width, height);
@@ -188,6 +205,31 @@ export function drawDot(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.fillStyle = VIZ_COLORS.primary;
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Draws a rounded block that fills the given cell of a grid, leaving a small margin around it. */
+export function drawBlock(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  color: string
+) {
+  // The margins of small cells would leave no space for the block itself.
+  const marginX = Math.min(1.5, width / 6);
+  const marginY = Math.min(1.5, height / 6);
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(
+    x + marginX,
+    y + marginY,
+    width - marginX * 2,
+    height - marginY * 2,
+    Math.min(2, height / 4)
+  );
   ctx.fill();
 }
 

@@ -44,6 +44,11 @@ export const SHARP_MIDI_NOTES: number[] = [
     MIDI_NOTES.Cs, MIDI_NOTES.Ds, MIDI_NOTES.Fs, MIDI_NOTES.Gs, MIDI_NOTES.As
 ];
 
+/** Returns `true` if the given MIDI pitch is a sharp note, regardless of its octave. */
+export function isSharp(pitch: number) {
+    return SHARP_MIDI_NOTES.includes(pitch % 12);
+}
+
 /** MIDI note numbers for all natural (C, D, E...) notes in the chromatic scale. */
 export const NATURAL_MIDI_NOTES: number[] = [
     MIDI_NOTES.C, MIDI_NOTES.D, MIDI_NOTES.E, MIDI_NOTES.F, MIDI_NOTES.G, MIDI_NOTES.A, MIDI_NOTES.B
