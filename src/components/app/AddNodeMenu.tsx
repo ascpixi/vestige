@@ -227,7 +227,7 @@ export function AddNodeMenu({ x, y, show, onNodeChoose, onClose }: {
     const ofKind = pluginEntries.filter(x => x.plugin.kind == kind);
 
     return <>
-      <li className="menu-title">VST plugins</li>
+      <li role="separator" className="-mx-2 my-1.5 h-0 opacity-100 bg-transparent border-t border-gray-200 pointer-events-none"/>
       {
         ofKind.length != 0
           ? ofKind.map(x => (
