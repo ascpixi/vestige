@@ -15,6 +15,7 @@ import { ShimmerNode, ShimmerNodeRenderer, ShimmerNodeSerializer } from "./effec
 import { PhaserNode, PhaserNodeRenderer, PhaserNodeSerializer } from "./effect/PhaserNode";
 import { DelayNode, DelayNodeRenderer, DelayNodeSerializer } from "./effect/DelayNode";
 import { StereoWidenerNode, StereoWidenerNodeRenderer, StereoWidenerNodeSerializer } from "./effect/StereoWidenerNode";
+import { VolumeLfoNode, VolumeLfoNodeRenderer, VolumeLfoNodeSerializer } from "./effect/VolumeLfoNode";
 import { VstEffectNode, VstEffectNodeRenderer, VstEffectNodeSerializer } from "./effect/VstEffectNode";
 
 import { PentatonicMelodyNodeRenderer, PentatonicMelodyNode, PentatonicMelodyNodeSerializer } from "./note/PentatonicMelodyNode";
@@ -50,6 +51,7 @@ export type VestigeNode =
     PhaserNode |
     ShimmerNode |
     StereoWidenerNode |
+    VolumeLfoNode |
     VstEffectNode |
     
     LfoNode |
@@ -89,6 +91,7 @@ export const VESTIGE_NODE_TYPES = {
     "chorus": ChorusNodeRenderer,
     "phaser": PhaserNodeRenderer,
     "stereo-widener": StereoWidenerNodeRenderer,
+    "volume-lfo": VolumeLfoNodeRenderer,
     "vst-effect": VstEffectNodeRenderer,
 
     "lfo": LfoNodeRenderer,
@@ -120,6 +123,7 @@ export const VESTIGE_NODE_SERIALIZERS: NodeDataSerializer<any>[] = [
     new ChorusNodeSerializer(),
     new PhaserNodeSerializer(),
     new StereoWidenerNodeSerializer(),
+    new VolumeLfoNodeSerializer(),
     new VstEffectNodeSerializer(),
 
     new LfoNodeSerializer(),

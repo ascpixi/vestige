@@ -18,6 +18,7 @@ import { DELAY_NODE_DESCRIPTOR } from "./effect/DelayNode";
 import { CHORUS_NODE_DESCRIPTOR } from "./effect/ChorusNode";
 import { PHASER_NODE_DESCRIPTOR } from "./effect/PhaserNode";
 import { STEREO_WIDENER_NODE_DESCRIPTOR } from "./effect/StereoWidenerNode";
+import { VOLUME_LFO_NODE_DESCRIPTOR } from "./effect/VolumeLfoNode";
 
 import { LFO_NODE_DESCRIPTOR } from "./LfoNode";
 import { MATH_NODE_DESCRIPTOR } from "./MathNode";
@@ -62,7 +63,8 @@ export const NODE_CATEGORIES: NodeCategory[] = [
             DELAY_NODE_DESCRIPTOR,
             CHORUS_NODE_DESCRIPTOR,
             PHASER_NODE_DESCRIPTOR,
-            STEREO_WIDENER_NODE_DESCRIPTOR
+            STEREO_WIDENER_NODE_DESCRIPTOR,
+            VOLUME_LFO_NODE_DESCRIPTOR
         ]
     },
     {

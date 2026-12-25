@@ -23,6 +23,7 @@ Vestige is a generative music synthesizer, designed to create autonomous composi
     - chorus,
     - phaser,
     - stereo widener,
+    - volume LFO with a shape editor,
 - VST3 instruments and effects, which show up in the graph as their own editors (desktop app only, editors are macOS-only for now),
 - LFOs and value automation,
 - offline rendering,
