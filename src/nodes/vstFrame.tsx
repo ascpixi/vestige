@@ -4,6 +4,7 @@ import { RiAddLine, RiCloseLine, RiSearchLine } from "@remixicon/react";
 
 import { NOTE_INPUT_HID_MAIN, SIGNAL_INPUT_HID_MAIN, SIGNAL_OUTPUT_HID } from "../graph";
 import { EditorRect, PluginParameter, VstPlugin } from "../vst/plugin";
+import { NodeColors } from "../vst/nodeColors";
 import { ExposedParameter, useVstStatus, vstParamHandleId, VstNodeState } from "./vstBasis";
 
 import { NodePort } from "../components/NodePort";
@@ -51,6 +52,7 @@ export function VstNodeFrame({ id, vst, title }: {
 
   // The node is exactly as wide as the editor, so that the plugin fills it.
   const width = editorSize?.width ?? NODE_WIDTH;
+  const boxSizing = editorSize ? "content-box" : "border-box";
 
   const inputPort = vst.kind == "instrument"
     ? { handleId: NOTE_INPUT_HID_MAIN, type: "notes" as const, title: "the notes to play with the plugin" }
@@ -73,8 +75,8 @@ export function VstNodeFrame({ id, vst, title }: {
 
   return (
     <div
-      className="vestige-node flex flex-col text-xs border border-solid border-gray-200 rounded-2xl bg-white shadow-[0_7px_9px_0_rgba(0,0,0,0.02)]"
-      style={{ width }}
+      className="vestige-node flex flex-col text-xs border border-solid border-gray-200 rounded-2xl bg-base-100 shadow-[0_7px_9px_0_rgba(0,0,0,0.02)]"
+      style={{ width, boxSizing, ...surfaceStyle(vst.colors) }}
     >
       <NodePort nodeId={id} kind="input" align="center" {...inputPort}>
         <NodePort nodeId={id} handleId={SIGNAL_OUTPUT_HID} kind="output" type="signal" align="center" title={outputTitle}>
@@ -109,10 +111,38 @@ export function VstNodeFrame({ id, vst, title }: {
   );
 }
 
-/**
- * Renders the parameters of a VST node that other nodes can automate, along
- * with the ways to add more of them.
- */
+function surfaceStyle(colors: NodeColors | null) {
+  if (!colors)
+    return {};
+
+  const shade = (percent: number) => `color-mix(in oklab, ${colors.text} ${percent}%, ${colors.surface})`;
+
+  return {
+    color: colors.text,
+    "--color-base-100": colors.surface,
+    "--color-base-200": shade(8),
+    "--color-base-300": shade(14),
+    "--color-base-content": colors.text,
+    "--color-gray-100": shade(8),
+    "--color-gray-200": shade(14),
+    "--color-gray-300": shade(24),
+    "--color-gray-400": shade(45),
+    "--color-gray-500": shade(58),
+    "--color-gray-700": shade(80),
+    "--color-gray-900": shade(95)
+  } as React.CSSProperties;
+}
+
+function accentStyle(colors: NodeColors | null) {
+  if (!colors?.accent || !colors.accentText)
+    return {};
+
+  return {
+    "--color-primary": colors.accent,
+    "--color-primary-content": colors.accentText
+  } as React.CSSProperties;
+}
+
 function VstNodeFooter({ id, vst, plugin }: {
   id: string,
   vst: VstNodeState,
@@ -131,7 +161,10 @@ function VstNodeFooter({ id, vst, plugin }: {
   const lastMoved = vst.lastMoved;
 
   return (
-    <footer className="flex flex-col gap-6 px-4 pt-5 pb-6 border-t border-solid border-gray-200 rounded-b-2xl">
+    <footer
+      className="flex flex-col gap-6 px-4 pt-5 pb-6 border-t border-solid border-gray-200 rounded-b-2xl"
+      style={accentStyle(vst.colors)}
+    >
       { !vst.isLearning ? <></> :
         <div className="flex items-center justify-between gap-4">
           <span className="font-semibold">Move the control in {plugin.pluginClass.name} you want to connect.</span>
@@ -256,7 +289,7 @@ function ParameterPicker({ plugin, parameters, lastMoved, onChoose }: {
 
       { !open ? <></> :
         <ul className={`
-          menu menu-sm absolute left-0 top-full -mt-px z-10 w-full p-1 bg-white
+          menu menu-sm absolute left-0 top-full -mt-px z-10 w-full p-1 bg-base-100
           border border-solid border-primary border-t-gray-200 rounded-b-[var(--radius-field)]
           shadow-[0_7px_9px_0_rgba(0,0,0,0.05)]
         `}>

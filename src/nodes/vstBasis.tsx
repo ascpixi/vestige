@@ -4,9 +4,16 @@ import { useSyncExternalStore } from "react";
 import { Automatable, paramHandleId } from "../graph";
 import { NodeDataSerializer } from "../serializer";
 import { isTauri } from "../environment";
+import { sleep } from "../util";
 import { EditorSize, PluginParameter, VstPlugin } from "../vst/plugin";
+import { cachedNodeColors, cacheNodeColors, NodeColors, pickNodeColors, sameNodeColors } from "../vst/nodeColors";
 
-/** The kind of plugins a VST node hosts. */
+const COLOR_POLL_MS = 50;
+const COLOR_FAST_ATTEMPTS = 40;
+const COLOR_SLOW_POLL_MS = 1000;
+const COLOR_CONFIRM_DELAY_MS = 1000;
+
+/** Represents the kind of plugins a VST node can host. */
 export type VstNodeKind = "instrument" | "effect";
 
 /** Identifies the plugin that a VST node uses. */
@@ -77,6 +84,9 @@ export class VstNodeState {
    * The parameter the user last moved in the plugin's editor, if it isn't exposed
    * already. This makes it easy to automate a control the user is looking at.
    */
+  colors: NodeColors | null = null;
+
+  /** The parameter the user last moved in the plugin's editor, if it isn't exposed already. */
   lastMoved: PluginParameter | null = null;
 
   readonly input = new tone.Gain();
@@ -135,6 +145,7 @@ export class VstNodeState {
   async load(path: string, classId: string | null, state: Uint8Array | null, name: string) {
     this.reference = { path, classId: classId ?? "", name };
     this.status = { type: "LOADING", name };
+    this.colors = cachedNodeColors(path, name);
     this.changed();
 
     let plugin: VstPlugin;
@@ -233,8 +244,54 @@ export class VstNodeState {
     catch (err) {
       this.editorSize = null;
       this.editorError = errorMessage(err);
+      this.changed();
+      return;
     }
 
+    this.changed();
+    this.pickColors(plugin);
+  }
+
+  private async pickColors(plugin: VstPlugin) {
+    const first = await this.captureColors(plugin);
+    if (!first)
+      return;
+
+    this.applyColors(plugin, first);
+    await sleep(COLOR_CONFIRM_DELAY_MS);
+
+    const confirmed = await this.captureColors(plugin);
+    if (confirmed && !sameNodeColors(confirmed, first)) {
+      this.applyColors(plugin, confirmed);
+    }
+  }
+
+  private async captureColors(plugin: VstPlugin): Promise<NodeColors | null> {
+    const stillShown = () => !this.disposed && this.plugin == plugin && this.editorSize != null;
+    let attempts = 0;
+
+    while (stillShown()) {
+      // While the window is hidden (e.g. minimized, or on another desktop), macOS
+      // doesn't draw it, so we'd only capture an empty window.
+      const onScreen = plugin.editorTopVisible && document.visibilityState == "visible";
+
+      if (onScreen) {
+        attempts++;
+
+        const capture = await plugin.captureEditor().catch(() => null);
+        if (capture && stillShown())
+          return pickNodeColors(capture);
+      }
+
+      await sleep(attempts < COLOR_FAST_ATTEMPTS ? COLOR_POLL_MS : COLOR_SLOW_POLL_MS);
+    }
+
+    return null;
+  }
+
+  private applyColors(plugin: VstPlugin, colors: NodeColors) {
+    this.colors = colors;
+    cacheNodeColors(plugin.path, plugin.pluginClass.name, colors);
     this.changed();
   }
 

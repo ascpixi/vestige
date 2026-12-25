@@ -262,3 +262,8 @@ export function includeUnique<T>(arr: T[], item: T) {
 export function last<T>(arr: T[]) {
     return arr[arr.length - 1];
 }
+
+/** Returns a promise that resolves after `ms` milliseconds. */
+export function sleep(ms: number) {
+    return new Promise<void>(resolve => setTimeout(resolve, ms));
+}
