@@ -27,6 +27,7 @@ import { SamplerNode, SamplerNodeRenderer, SamplerNodeSerializer } from "./instr
 import { StepSeqNode, StepSeqNodeRenderer, StepSeqNodeSerializer } from "./instrument/StepSeqNode";
 import { VstInstrumentNode, VstInstrumentNodeRenderer, VstInstrumentNodeSerializer } from "./instrument/VstInstrumentNode";
 import { KeyboardNode, KeyboardNodeRenderer, KeyboardNodeSerializer } from "./note/KeyboardNode";
+import { PianoRollNode, PianoRollNodeRenderer, PianoRollNodeSerializer } from "./note/PianoRollNode";
 
 /** Represents any kind of node (module) provided by Vestige. */
 export type VestigeNode =
@@ -35,6 +36,7 @@ export type VestigeNode =
     ArpeggiatorNode |
     PickNoteNode |
     KeyboardNode |
+    PianoRollNode |
 
     StepSeqNode |
     SamplerNode |
@@ -73,6 +75,7 @@ export const VESTIGE_NODE_TYPES = {
     "arpeggiator": ArpeggiatorNodeRenderer,
     "pick-note": PickNoteNodeRenderer,
     "keyboard": KeyboardNodeRenderer,
+    "piano-roll": PianoRollNodeRenderer,
     
     "synth": SynthNodeRenderer,
     "sampler": SamplerNodeRenderer,
@@ -103,6 +106,7 @@ export const VESTIGE_NODE_SERIALIZERS: NodeDataSerializer<any>[] = [
     new ArpeggiatorNodeSerializer(),
     new PickNoteNodeSerializer(),
     new KeyboardNodeSerializer(),
+    new PianoRollNodeSerializer(),
 
     new SynthNodeSerializer(),
     new SamplerNodeSerializer(),

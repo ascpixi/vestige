@@ -7,7 +7,8 @@ import { graphFromExisting } from "../graph";
 import { renderOffline } from "../render";
 import { promptToSaveFile } from "../environment";
 
-vi.mock("../environment", () => ({
+vi.mock("../environment", async importOriginal => ({
+    ...await importOriginal<typeof import("../environment")>(),
     promptToSaveFile: vi.fn(),
     isTauri: () => false
 }));

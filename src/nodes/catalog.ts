@@ -5,6 +5,7 @@ import { PENTATONIC_CHORDS_NODE_DESCRIPTOR } from "./note/PentatonicChordsNode";
 import { ARPEGGIATOR_NOTE_DESCRIPTOR } from "./note/ArpeggiatorNode";
 import { PICK_NOTE_DESCRIPTOR } from "./note/PickNoteNode";
 import { KEYBOARD_NODE_DESCRIPTOR } from "./note/KeyboardNode";
+import { PIANO_ROLL_NODE_DESCRIPTOR } from "./note/PianoRollNode";
 
 import { SYNTH_NODE_DESCRIPTOR } from "./instrument/SynthNode";
 import { SAMPLER_NODE_DESCRIPTOR } from "./instrument/SamplerNode";
@@ -40,7 +41,8 @@ export const NODE_CATEGORIES: NodeCategory[] = [
             PENTATONIC_CHORDS_NODE_DESCRIPTOR,
             ARPEGGIATOR_NOTE_DESCRIPTOR,
             PICK_NOTE_DESCRIPTOR,
-            KEYBOARD_NODE_DESCRIPTOR
+            KEYBOARD_NODE_DESCRIPTOR,
+            PIANO_ROLL_NODE_DESCRIPTOR
         ]
     },
     {

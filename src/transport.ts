@@ -67,12 +67,16 @@ export function clampBpm(bpm: number) {
     return clamp(bpm, MIN_BPM, MAX_BPM);
 }
 
-/** Gets the length of the note division with the given ID at the given tempo, in seconds. */
-export function divisionLength(id: string, bpm: number) {
+/** Gets the length of the note division with the given ID, in beats (quarter notes). */
+export function divisionBeats(id: string) {
     // Projects saved by newer versions might use divisions we don't know about. We treat
     // these as quarter notes.
-    const beats = NOTE_DIVISIONS.find(x => x.id == id)?.beats ?? 1;
-    return beats * (60 / bpm);
+    return NOTE_DIVISIONS.find(x => x.id == id)?.beats ?? 1;
+}
+
+/** Gets the length of the note division with the given ID at the given tempo, in seconds. */
+export function divisionLength(id: string, bpm: number) {
+    return divisionBeats(id) * (60 / bpm);
 }
 
 /** Gets the note division closest to the given length (in seconds) at the given tempo. */
