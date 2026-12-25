@@ -1,7 +1,7 @@
-// A worker that relays blocks of audio between VST audio worklet processors and
-// the native audio bridge (see `src-tauri/src/vst/bridge.rs`). Audio worklets can't
-// open WebSockets, and doing this on the main thread would make the audio stutter
-// whenever the UI is busy.
+// This worker relays blocks of audio between VST audio worklet processors and the
+// native audio bridge (`src-tauri/src/vst/bridge.rs`). We can't open WebSockets from
+// audio worklets, and doing this on the main thread would make audio stutter whenever
+// the UI is busy.
 
 import type { Block, BridgeInfo, WorkerMessage } from "./protocol";
 
@@ -11,7 +11,7 @@ const EVENT_SIZE = 16;
 let bridge: BridgeInfo | null = null;
 const streams = new Map<number, Stream>();
 
-/** The audio stream of a single plugin instance. */
+/** Represents the audio stream of a single plugin instance. */
 class Stream {
     private socket: WebSocket;
     private queue: ArrayBuffer[] = [];
@@ -32,7 +32,7 @@ class Stream {
         this.socket = new WebSocket(url);
         this.socket.binaryType = "arraybuffer";
 
-        // Blocks that are sent before the connection is established have to wait.
+        // We send the blocks that arrived before the connection was established.
         this.socket.onopen = () => {
             for (const message of this.queue) {
                 this.socket.send(message);
@@ -70,11 +70,6 @@ class Stream {
     }
 }
 
-/**
- * Encodes a block in the format the native audio bridge expects. The audio is
- * copied as-is, which assumes that we're running on a little-endian CPU - as
- * all platforms Vestige runs on are.
- */
 function encodeBlock(block: Block) {
     const headerSize = 8 + block.events.length * EVENT_SIZE;
     const buffer = new ArrayBuffer(headerSize + block.audio.byteLength);
@@ -92,6 +87,8 @@ function encodeBlock(block: Block) {
         view.setFloat32(offset + 12, event.value, true);
     });
 
+    // We copy the audio as-is, which assumes a little-endian CPU. All platforms
+    // Vestige runs on are little-endian.
     new Float32Array(buffer, headerSize).set(block.audio);
     return buffer;
 }

@@ -1,16 +1,13 @@
-// An audio worklet processor that streams audio through a VST plugin.
+// This audio worklet processor streams audio through a VST plugin. We collect the
+// input into blocks of `blockSize` frames, and send each block (with the events that
+// fall into it) to the VST worker, which forwards it to the plugin. Processed blocks
+// come back asynchronously, so the output lags `latency` frames behind the input.
 //
-// The processor collects its input into blocks of `blockSize` frames, and sends
-// each block (together with the events that fall into it) to the VST worker, which
-// forwards it to the plugin. The processed blocks come back asynchronously, so the
-// output lags `latency` frames behind the input.
-//
-// This file is loaded into the audio worklet scope on its own (and, by
-// standardized-audio-context, as a classic script), so it must not import or
-// export anything.
+// This file is loaded into the audio worklet scope on its own (and as a classic
+// script, by standardized-audio-context), so it can't import or export anything.
 
-// For the same reason, types are referenced with `import()` types - type-only
-// import statements would leave an empty `export {}` behind during development.
+// For the same reason, we use `import()` types. Type-only imports would leave an
+// empty `export {}` behind during development.
 type Block = import("./protocol").Block;
 type BlockEvent = import("./protocol").BlockEvent;
 type PluginEventKind = import("./protocol").PluginEventKind;
@@ -43,21 +40,17 @@ class VstProcessor extends AudioWorkletProcessor {
     private bridge: MessagePort | null = null;
     private disposed = false;
 
-    /** The block that's currently being filled with input. */
     private input: Float32Array;
     private inputLength = 0;
     private inputStart = 0;
 
-    /** Blocks that are ready, but haven't been sent to the plugin yet. */
     private pendingBlocks: PendingBlock[] = [];
-
-    /** Events that haven't been sent to the plugin yet. */
     private pendingEvents: PendingEvent[] = [];
 
     /** If `false`, more events may still arrive for the pending blocks. */
     private eventsComplete: boolean;
 
-    /** Processed audio waiting to be played, each element being a block of planar audio. */
+    /** Processed blocks of planar audio, waiting to be played. */
     private output: Float32Array[] = [];
     private outputOffset = 0;
 
@@ -66,10 +59,7 @@ class VstProcessor extends AudioWorkletProcessor {
 
     private processedCount = 0;
 
-    /** If `false`, the processor is silent, and doesn't send anything to the plugin. */
     private streaming: boolean;
-
-    /** The number of blocks sent to the plugin that haven't come back yet. */
     private inFlight = 0;
 
     /** The number of blocks that will come back from the plugin, but should be thrown away. */
@@ -83,7 +73,7 @@ class VstProcessor extends AudioWorkletProcessor {
         this.eventsComplete = !this.options.offline;
         this.streaming = this.options.streaming;
 
-        // The output starts with silence, which gives the first block time to be processed.
+        // We start with `latency` frames of silence, giving the first block time to be processed.
         this.output.push(new Float32Array(this.options.latency * 2));
 
         this.port.onmessage = (ev: MessageEvent<ProcessorMessage>) => this.handleMessage(ev.data);
@@ -144,21 +134,17 @@ class VstProcessor extends AudioWorkletProcessor {
         }
     }
 
-    /**
-     * Starts streaming from scratch, as if the processor was just created. Blocks
-     * that are still on their way back from the plugin belong to the audio from
-     * before, so they're thrown away.
-     */
     private restart() {
         this.inputLength = 0;
         this.pendingBlocks = [];
         this.output = [new Float32Array(this.options.latency * 2)];
         this.outputOffset = 0;
         this.deficit = 0;
+
+        // Blocks that are still on their way back belong to the audio from before.
         this.stale = this.inFlight;
     }
 
-    /** Appends a render quantum of input to the current block. */
     private capture(channels: Float32Array[]) {
         const { blockSize } = this.options;
 
@@ -187,7 +173,6 @@ class VstProcessor extends AudioWorkletProcessor {
         this.flush();
     }
 
-    /** Sends all pending blocks to the plugin, if we're allowed to. */
     private flush() {
         if (!this.bridge || !this.eventsComplete)
             return;
@@ -206,11 +191,6 @@ class VstProcessor extends AudioWorkletProcessor {
         this.pendingBlocks = [];
     }
 
-    /**
-     * Removes all events that should happen before the end of the block starting
-     * at frame `start` from the pending events, and returns them. Events that are
-     * late are moved to the start of the block.
-     */
     private takeEvents(start: number): BlockEvent[] {
         const { blockSize, latency, compensateLatency } = this.options;
         const shift = compensateLatency ? latency : 0;
@@ -226,6 +206,7 @@ class VstProcessor extends AudioWorkletProcessor {
                 continue;
             }
 
+            // Late events get moved to the start of the block.
             taken.push({
                 kind: event.kind,
                 offset: Math.max(0, frame - start),
@@ -240,7 +221,6 @@ class VstProcessor extends AudioWorkletProcessor {
         return taken.sort((a, b) => a.offset - b.offset);
     }
 
-    /** Called when the plugin finishes processing a block. */
     private receive(audio: Float32Array) {
         this.inFlight--;
 
@@ -252,8 +232,8 @@ class VstProcessor extends AudioWorkletProcessor {
         let block = audio;
 
         if (this.deficit > 0) {
-            // Some of the frames in this block were supposed to be played already.
-            // Skipping them keeps the latency from growing every time a block is late.
+            // Some of the frames in this block should've been played already! We skip
+            // them, so that the latency doesn't grow each time a block is late.
             const frames = block.length / 2;
             const skipped = Math.min(this.deficit, frames);
             this.deficit -= skipped;
@@ -275,7 +255,6 @@ class VstProcessor extends AudioWorkletProcessor {
         }
     }
 
-    /** Fills a render quantum of output with processed audio. */
     private play(channels: Float32Array[]) {
         const left = channels[0];
         const right = channels[1];

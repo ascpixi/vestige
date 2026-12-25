@@ -14,7 +14,7 @@ import { NodeRemoveButton, useNodeDisposer } from "../components/VestigeNodeBase
 /** The width of a VST node without an editor, in pixels. Equal to the width of other nodes. */
 const NODE_WIDTH = 400;
 
-/** The most parameters that are suggested at once while searching for one. */
+/** The most parameters we suggest at once while searching. */
 const MAX_SUGGESTIONS = 6;
 
 /** The data attribute that marks the area of a node an editor is drawn over. */
@@ -32,11 +32,7 @@ export function vstNodeAt(x: number, y: number) {
   return area?.getAttribute(EDITOR_ATTRIBUTE) ?? null;
 }
 
-/**
- * Renders a VST node. Once a plugin is loaded, the node is the plugin's own editor,
- * framed by a title bar and a footer for automated parameters, with the ports on
- * the edges of the title bar.
- */
+/** Renders a VST node, which hosts the editor of its plugin. */
 export function VstNodeFrame({ id, vst, title }: {
   id: string,
   vst: VstNodeState,
@@ -50,7 +46,6 @@ export function VstNodeFrame({ id, vst, title }: {
   const editorSize = vst.editorSize;
   useEditorPlacement(plugin, editorArea, editorSize != null);
 
-  // The node is exactly as wide as the editor, so that the plugin fills it.
   const width = editorSize?.width ?? NODE_WIDTH;
   const boxSizing = editorSize ? "content-box" : "border-box";
 
@@ -214,11 +209,6 @@ function VstNodeFooter({ id, vst, plugin }: {
   );
 }
 
-/**
- * Lets the user pick a parameter of a plugin to automate. The parameter the user
- * last moved in the plugin's editor is suggested right away, and the rest can be
- * searched by name.
- */
 function ParameterPicker({ plugin, parameters, lastMoved, onChoose }: {
   plugin: VstPlugin,
   parameters: PluginParameter[],
@@ -228,8 +218,6 @@ function ParameterPicker({ plugin, parameters, lastMoved, onChoose }: {
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
 
-  // While searching, the results float below the search box, over whatever is
-  // below the node, so that the node doesn't change its size.
   const normalizedQuery = query.trim().toLowerCase();
   const results = !focused ? [] : parameters
     .filter(x => x.id != lastMoved?.id && x.name.toLowerCase().includes(normalizedQuery))
@@ -253,16 +241,14 @@ function ParameterPicker({ plugin, parameters, lastMoved, onChoose }: {
     }
   }
 
-  // The search box, the suggestion of the parameter that was just moved, and the
-  // search results all look like one box. While the results are open, they take
-  // over the bottom of the box, and its focus ring would only cover half of it.
+  // While the results are open, they look like the bottom of the search box, so we
+  // drop the focus ring, which would only cover half of it.
   const boxShape = open
     ? "rounded-t-[var(--radius-field)]"
     : "rounded-[var(--radius-field)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary";
 
   return (
-    // React Flow would treat clicks on the suggestions as the start of dragging
-    // the node, so we opt out of that with "nodrag".
+    // Without "nodrag", React Flow would treat clicks on the suggestions as dragging the node.
     <div className="nodrag relative w-full">
       <div className={`border border-solid border-primary ${boxShape}`}>
         <label className="input input-sm w-full border-0 bg-transparent shadow-none focus-within:outline-none">
@@ -303,7 +289,7 @@ function ParameterPicker({ plugin, parameters, lastMoved, onChoose }: {
 function SuggestionRow({ parameter, detail, onChoose }: {
   parameter: PluginParameter,
 
-  /** Muted text shown on the right, like the value of the parameter. */
+  /** The muted text on the right of the row, like the value of the parameter. */
   detail?: string,
 
   onChoose: (parameter: PluginParameter) => void
@@ -323,11 +309,6 @@ function SuggestionRow({ parameter, detail, onChoose }: {
   );
 }
 
-/**
- * Returns the current values of the parameters `ids`, formatted the way the
- * plugin would display them. The values are fetched whenever `ids` change, so
- * parameters only have values once they've been shown for a moment.
- */
 function useCurrentValueTexts(plugin: VstPlugin, ids: number[]) {
   const [texts, setTexts] = useState(new Map<number, string>());
   const key = ids.join(",");
@@ -351,9 +332,8 @@ function useCurrentValueTexts(plugin: VstPlugin, ids: number[]) {
 }
 
 /**
- * Formats values of plugin parameters the way the plugin would. The text is
- * fetched from the plugin asynchronously, so a value only has text once it's
- * been shown for a moment.
+ * Returns a function that formats values of the given parameters the way the plugin
+ * would. Until the plugin replies, values are formatted as percentages.
  */
 function useParameterTexts(plugin: VstPlugin | null, parameters: ExposedParameter[]) {
   const [texts, setTexts] = useState(new Map<number, { value: number, text: string }>());
@@ -390,7 +370,6 @@ function useParameterTexts(plugin: VstPlugin | null, parameters: ExposedParamete
   };
 }
 
-/** Returns the part of `rect` that is also inside `bounds`. */
 function intersect(rect: EditorRect, bounds: EditorRect): EditorRect {
   const x = Math.max(rect.x, bounds.x);
   const y = Math.max(rect.y, bounds.y);
@@ -406,8 +385,8 @@ function toRect(rect: DOMRect): EditorRect {
 
 /**
  * The number of points along each side of an editor that we check for things
- * drawn over it. Menus are a few hundred pixels across, so they can't slip
- * between the points of even the largest editors.
+ * drawn over it. Menus are a few hundred pixels across, so they can't slip between
+ * the points of even the largest editors.
  */
 const COVER_CHECK_POINTS = 6;
 
@@ -415,9 +394,8 @@ const COVER_CHECK_POINTS = 6;
 const SEE_THROUGH_OVERLAYS = ".react-flow__selection, .react-flow__nodesselection-rect";
 
 /**
- * Returns `true` if something on the page (like a menu, a dialog, or another
- * node) is drawn over the visible part of `element`. We check a grid of points
- * that covers it, edges included.
+ * Returns the areas of things on the page (like menus, dialogs, or other nodes)
+ * that are drawn over the visible part of `element`.
  */
 function findCovers(element: HTMLElement, visible: EditorRect): EditorRect[] {
   // Parts of nodes (like their title bars) can be thin enough to slip between the
@@ -506,6 +484,8 @@ function useEditorPlacement(
     if (!plugin || !active)
       return;
 
+    // The editor is a native view drawn over the whole page, so we have to clip it
+    // to the graph, and cut holes into it wherever anything should be drawn over it.
     let frameId = 0;
     let lastPlacement = "";
 

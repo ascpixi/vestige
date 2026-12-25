@@ -1,4 +1,4 @@
-//! Implementations of the COM interfaces that a VST3 host has to provide to plugins.
+//! Implements the COM interfaces that a VST3 host has to provide to plugins.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -20,17 +20,13 @@ use vst3::{Class, ComWrapper, Interface};
 
 use super::module::{c_str, string_to_utf16};
 
-/// The name that Vestige reports to plugins.
 const HOST_NAME: &str = "Vestige";
 
-/// Compares a class or interface ID passed in by a plugin with the ID of `I`.
 unsafe fn is_iid<I: Interface>(id: *const TUID) -> bool {
     !id.is_null() && (*id).map(|x| x as u8) == I::IID
 }
 
-/// The host context passed to plugins when they're initialized. Besides telling
-/// plugins our name, it lets them create messages to communicate between their
-/// processor and controller.
+/// Represents the host context passed to plugins when they're initialized.
 pub struct HostApplication;
 
 impl Class for HostApplication {
@@ -74,7 +70,7 @@ impl IHostApplicationTrait for HostApplication {
     }
 }
 
-/// A message that plugins send between their processor and controller.
+/// Represents a message that plugins send between their processor and controller.
 pub struct HostMessage {
     id: Mutex<Option<CString>>,
     attributes: ComWrapper<AttributeList>,
@@ -106,8 +102,8 @@ impl IMessageTrait for HostMessage {
     }
 
     unsafe fn getAttributes(&self) -> *mut IAttributeList {
-        // Just like in the VST3 SDK, the returned pointer is borrowed - its reference
-        // count is not incremented.
+        // Just like in the VST3 SDK, we don't increment the reference count of the
+        // returned pointer.
         self.attributes
             .as_com_ref::<IAttributeList>()
             .unwrap()
@@ -122,7 +118,7 @@ enum Attribute {
     Binary(Vec<u8>),
 }
 
-/// A key-value store attached to a `HostMessage`.
+/// Represents the attributes of a `HostMessage`.
 #[derive(Default)]
 pub struct AttributeList {
     attributes: Mutex<HashMap<String, Attribute>>,
@@ -258,7 +254,7 @@ impl IAttributeListTrait for AttributeList {
     }
 }
 
-/// An in-memory stream, used to save and restore the state of plugins.
+/// Represents an in-memory stream, used to save and restore the state of plugins.
 #[derive(Default)]
 pub struct MemoryStream {
     data: RefCell<Vec<u8>>,
@@ -378,7 +374,7 @@ impl IBStreamTrait for MemoryStream {
     }
 }
 
-/// A list of events (like notes) passed to or received from a plugin while processing.
+/// Represents a list of events (like notes) passed to or received from a plugin while processing.
 #[derive(Default)]
 pub struct EventList {
     events: RefCell<Vec<Event>>,
@@ -425,7 +421,7 @@ impl IEventListTrait for EventList {
     }
 }
 
-/// The changes of a single parameter over the course of one processing block.
+/// Represents the changes of a single parameter over the course of one processing block.
 pub struct ParamValueQueue {
     id: ParamID,
     points: RefCell<Vec<(int32, ParamValue)>>,
@@ -492,8 +488,8 @@ impl IParamValueQueueTrait for ParamValueQueue {
     }
 }
 
-/// All parameter changes passed to or received from a plugin over the course of
-/// one processing block.
+/// Represents all parameter changes passed to or received from a plugin over the
+/// course of one processing block.
 #[derive(Default)]
 pub struct ParameterChanges {
     queues: RefCell<Vec<ComWrapper<ParamValueQueue>>>,

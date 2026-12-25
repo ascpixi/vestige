@@ -1,4 +1,4 @@
-//! Instances of VST3 plugins, and everything needed to process audio with them.
+//! Creates VST3 plugin instances and processes audio with them.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -36,7 +36,7 @@ use super::module::{tuid_from_string, utf16_to_string, ClassInfo, Module};
 pub const MAX_BLOCK_SIZE: usize = 4096;
 
 /// The number of silent blocks processed after a plugin is activated, and their
-/// length in frames. See `PluginInstance::prepare`.
+/// length in frames.
 const PRE_ROLL_BLOCKS: usize = 4;
 const PRE_ROLL_BLOCK_SIZE: usize = 512;
 
@@ -46,19 +46,19 @@ const IDLE_AFTER: Duration = Duration::from_millis(100);
 /// The length of the blocks processed by `process_idle_block`, in frames.
 const IDLE_BLOCK_SIZE: usize = 128;
 
-/// Vestige doesn't have a notion of tempo, but many plugins (e.g. tempo-synced
-/// delays and LFOs) need one, so we report a fixed tempo to them.
+/// The tempo we report to plugins, in BPM.
+// Vestige doesn't have a notion of tempo, but many plugins (like tempo-synced
+// delays) need one.
 const TEMPO_BPM: f64 = 120.0;
 
-/// The event emitted to the webview when the user changes a parameter in a
-/// plugin's own editor.
+/// Fired each time the user changes a parameter in the editor of a plugin.
 const PARAMETER_EDITED_EVENT: &str = "vst-parameter-edited";
 
-/// The event emitted to the webview when a plugin changes the names or values
-/// of its parameters on its own (e.g. when the user loads a preset).
+/// Fired when a plugin changes the names or values of its parameters on its own
+/// (e.g. when the user loads a preset).
 const PARAMETERS_CHANGED_EVENT: &str = "vst-parameters-changed";
 
-/// A plugin parameter that can be automated.
+/// Represents a plugin parameter that can be automated.
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Parameter {
@@ -66,15 +66,14 @@ pub struct Parameter {
     pub name: String,
     pub units: String,
 
-    /// The number of discrete steps the parameter has. `0` means that the
-    /// parameter is continuous.
+    /// The number of discrete steps of the parameter, or `0` if it's continuous.
     pub step_count: i32,
 
     pub default_value: ParamValue,
     pub value: ParamValue,
 }
 
-/// Describes a loaded plugin instance to the webview.
+/// Represents a loaded plugin instance, as seen by the webview.
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstanceInfo {
@@ -93,7 +92,7 @@ struct ParameterEdited {
     value: ParamValue,
 }
 
-/// An event that happens at `offset` samples into a processing block.
+/// Represents an event that happens `offset` frames into a processing block.
 #[derive(Clone, Copy, Debug)]
 pub enum ProcessEvent {
     NoteOn {
@@ -112,21 +111,18 @@ pub enum ProcessEvent {
     },
 }
 
-/// State shared between a plugin instance and its component handler, which may
-/// be called by the plugin from any thread.
+/// Represents state shared between a plugin instance and its component handler.
+/// The plugin may call the handler from any thread.
 #[derive(Default)]
 struct Shared {
-    /// Parameter changes made outside of audio processing (in the editor of the
-    /// plugin, or with the sliders in Vestige), which the processor part of the
-    /// plugin still has to be told about.
+    /// Parameter changes made outside of audio processing that the processor
+    /// hasn't been told about yet.
     pending_changes: Mutex<Vec<(ParamID, ParamValue)>>,
 
-    /// Parameter changes made by Vestige (e.g. via automation), which the editor
-    /// part of the plugin still has to be told about.
+    /// Parameter changes made by Vestige that the editor hasn't been told about yet.
     controller_updates: Mutex<HashMap<ParamID, ParamValue>>,
 }
 
-/// Receives notifications from the edit controller of a plugin.
 struct ComponentHandler {
     instance: u32,
     app: AppHandle,
@@ -183,38 +179,37 @@ struct Setup {
     offline: bool,
 }
 
-/// Everything that the audio thread touches while processing.
+/// Represents everything that the audio thread touches while processing.
 struct Processing {
     setup: Option<Setup>,
 
-    /// The number of channels of each input bus, in the order the plugin reports them.
+    /// The number of channels of each input bus.
     input_channels: Vec<usize>,
 
-    /// Buffers for each channel of each audio bus, indexed by `[bus][channel]`.
+    /// The buffers of each audio bus, indexed by `[bus][channel]`.
     input_buffers: Vec<Vec<Vec<f32>>>,
     output_buffers: Vec<Vec<Vec<f32>>>,
 
     accepts_events: bool,
 
-    /// The number of samples processed since processing was set up.
+    /// The number of frames processed since the last `prepare` call.
     position: i64,
 
-    /// When the last block was processed.
+    /// The time the last block was processed at.
     last_block: Option<Instant>,
 }
 
-/// The COM objects that make up a plugin instance.
+/// Represents the COM objects that make up a plugin instance.
 struct Plugin {
     component: ComPtr<IComponent>,
     processor: ComPtr<IAudioProcessor>,
     controller: ComPtr<IEditController>,
 
-    /// `true` if the controller is a separate object from the component. Simpler
-    /// plugins implement both interfaces on the same object.
+    /// If `true`, the controller is a separate object from the component. Simpler
+    /// plugins implement both on the same object.
     separate_controller: bool,
 
-    /// The connection points of the component and the controller, which let them
-    /// communicate with each other.
+    /// The connection points of the component and the controller, if any.
     connection: Option<(ComPtr<IConnectionPoint>, ComPtr<IConnectionPoint>)>,
 
     handler: ComWrapper<ComponentHandler>,
@@ -244,14 +239,14 @@ impl Plugin {
             self.component.terminate();
         }
 
-        // The handler has to outlive the controller, as it could otherwise be
-        // called after being released.
+        // We drop the handler last, as the controller could otherwise call it
+        // after it's released.
         drop(self.handler);
     }
 }
 
-/// A loaded VST3 plugin. All methods, unless noted otherwise, have to be called
-/// on the main thread, as plugins usually aren't thread-safe outside of audio processing.
+/// Represents a loaded VST3 plugin. Unless noted otherwise, all methods have to be
+/// called on the main thread.
 pub struct PluginInstance {
     pub id: u32,
     pub path: PathBuf,
@@ -265,7 +260,7 @@ pub struct PluginInstance {
 }
 
 impl PluginInstance {
-    /// Creates an instance of the plugin class `class` from `module`.
+    /// Creates an instance of the given plugin `class` from `module`.
     pub fn create(
         app: AppHandle,
         id: u32,
@@ -323,8 +318,8 @@ impl PluginInstance {
             handler,
         };
 
-        // The controller has to know about the initial state of the component, so
-        // that e.g. its parameters show the correct values.
+        // We tell the controller about the initial state of the component, so that
+        // its parameters show the correct values.
         let component_state = ComWrapper::new(MemoryStream::default());
         unsafe {
             if plugin.component.getState(stream_ptr(&component_state)) == kResultOk {
@@ -515,9 +510,8 @@ impl PluginInstance {
         Ok(())
     }
 
-    /// Prepares the plugin to process audio with the given sample rate. If
-    /// `offline` is `true`, the plugin is told that it's not processing in real-time,
-    /// which some plugins use to switch to higher-quality algorithms.
+    /// Prepares the plugin to process audio at the given sample rate. If `offline`
+    /// is `true`, the plugin will be told that it's not processing in real-time.
     pub fn prepare(&self, sample_rate: f64, offline: bool) -> Result<(), String> {
         let plugin = self.plugin();
         let mut processing = plugin.processing.lock().unwrap();
@@ -562,9 +556,9 @@ impl PluginInstance {
         processing.setup = Some(setup);
         drop(processing);
 
-        // Some plugins ignore events in the first blocks they process after being
-        // activated. We get those out of the way with silence, so that notes at the
-        // very start of a render aren't lost.
+        // Some plugins ignore events in the first few blocks after being activated.
+        // We get those out of the way with silence, so that notes at the very start
+        // of a render aren't lost.
         let silence = vec![0.0; PRE_ROLL_BLOCK_SIZE * 2];
         let mut output = vec![0.0; PRE_ROLL_BLOCK_SIZE * 2];
 
@@ -576,10 +570,11 @@ impl PluginInstance {
         Ok(())
     }
 
-    /// Processes one block of stereo audio. `input` and `output` hold the left
-    /// channel, followed by the right one, and have to be `2 * frames` long.
+    /// Processes one block of stereo audio, at most `MAX_BLOCK_SIZE` frames long.
+    /// `input` and `output` hold the left channel followed by the right one, and
+    /// have to be `2 * frames` long.
     ///
-    /// Unlike other methods, this one is meant to be called from an audio thread.
+    /// Unlike other methods, this one should be called from an audio thread.
     pub fn process(
         &self,
         frames: usize,
@@ -638,8 +633,7 @@ impl PluginInstance {
         let mut outputs = bus_buffers(&mut output_pointers);
 
         // Then, we gather all events and parameter changes for this block. Changes
-        // made by Vestige also have to be forwarded to the editor of the plugin, so
-        // that it can show them.
+        // made by Vestige also go to the editor of the plugin.
         let note_events = events.iter().filter_map(note_event).collect();
         let input_events = ComWrapper::new(EventList::new(note_events));
         let output_events = ComWrapper::new(EventList::default());
@@ -709,10 +703,10 @@ impl PluginInstance {
         }
     }
 
-    /// Queues parameter changes made by Vestige to be shown in the editor of the
-    /// plugin. The editor runs on the main thread, so we coalesce the changes and
-    /// apply them there.
+    /// Queues the given parameter changes to be shown in the editor of the plugin.
     fn update_controller(&self, changes: Vec<(ParamID, ParamValue)>) {
+        // The editor runs on the main thread, so we coalesce the changes and apply
+        // them there.
         let mut updates = self.shared.controller_updates.lock().unwrap();
         let already_scheduled = !updates.is_empty();
 
@@ -770,8 +764,6 @@ fn stream_ptr(stream: &ComWrapper<MemoryStream>) -> *mut IBStream {
     stream.as_com_ref::<IBStream>().unwrap().as_ptr()
 }
 
-/// Creates and initializes the edit controller of a plugin whose controller is
-/// separate from its component.
 fn create_controller(
     module: &Module,
     component: &ComPtr<IComponent>,
@@ -797,8 +789,6 @@ fn create_controller(
     Ok(controller)
 }
 
-/// Connects the component and the controller of a plugin to each other, so
-/// that they can exchange messages.
 fn connect(
     component: &ComPtr<IComponent>,
     controller: &ComPtr<IEditController>,
@@ -814,8 +804,6 @@ fn connect(
     Some((component_point, controller_point))
 }
 
-/// Asks the plugin to use stereo main buses, activates them, and allocates
-/// buffers for whatever bus layout the plugin ended up with.
 fn configure_buses(
     component: &ComPtr<IComponent>,
     processor: &ComPtr<IAudioProcessor>,
@@ -835,6 +823,7 @@ fn configure_buses(
     let mut inputs = arrangements(kInput as i32);
     let mut outputs = arrangements(kOutput as i32);
 
+    // We ask for stereo main buses.
     if let Some(main) = inputs.first_mut() {
         *main = kStereo;
     }
@@ -895,7 +884,6 @@ fn configure_buses(
     }
 }
 
-/// Collects pointers to the channel buffers of each bus, indexed by `[bus][channel]`.
 fn channel_pointers(buffers: &mut [Vec<Vec<f32>>]) -> Vec<Vec<*mut f32>> {
     buffers
         .iter_mut()
@@ -903,8 +891,8 @@ fn channel_pointers(buffers: &mut [Vec<Vec<f32>>]) -> Vec<Vec<*mut f32>> {
         .collect()
 }
 
-/// Wraps the channel pointers of each bus in `AudioBusBuffers`. The returned
-/// structures point into `pointers`, which has to outlive them.
+/// Wraps the given channel pointers in `AudioBusBuffers`. The result points into
+/// `pointers`, which has to outlive it.
 fn bus_buffers(pointers: &mut [Vec<*mut f32>]) -> Vec<AudioBusBuffers> {
     pointers
         .iter_mut()
@@ -918,7 +906,6 @@ fn bus_buffers(pointers: &mut [Vec<*mut f32>]) -> Vec<AudioBusBuffers> {
         .collect()
 }
 
-/// Converts note events to their VST3 equivalents. Returns `None` for all other events.
 fn note_event(event: &ProcessEvent) -> Option<Event> {
     let (offset, r#type, payload) = match *event {
         ProcessEvent::NoteOn {
@@ -965,8 +952,6 @@ fn note_event(event: &ProcessEvent) -> Option<Event> {
     })
 }
 
-/// Describes the playback position to the plugin, `position` samples since the
-/// start of processing.
 fn process_context(sample_rate: f64, position: i64, playing: bool) -> ProcessContext {
     let quarter_notes = position as f64 / sample_rate * TEMPO_BPM / 60.0;
 
@@ -991,9 +976,10 @@ fn process_context(sample_rate: f64, position: i64, playing: bool) -> ProcessCon
 }
 
 /// Combines the states of the component and the controller of a plugin into a
-/// single blob: the length of the component state as a little-endian `u32`,
-/// followed by the component state and the controller state.
+/// single blob.
 fn encode_state(component: &[u8], controller: &[u8]) -> Vec<u8> {
+    // We store the length of the component state as a little-endian `u32`,
+    // followed by both states.
     let mut state = Vec::with_capacity(4 + component.len() + controller.len());
     state.extend_from_slice(&(component.len() as u32).to_le_bytes());
     state.extend_from_slice(component);
@@ -1001,7 +987,7 @@ fn encode_state(component: &[u8], controller: &[u8]) -> Vec<u8> {
     state
 }
 
-/// The inverse of `encode_state`.
+/// Inverse of `encode_state`.
 fn decode_state(state: &[u8]) -> Option<(&[u8], &[u8])> {
     let (length, rest) = state.split_first_chunk::<4>()?;
     let length = u32::from_le_bytes(*length) as usize;

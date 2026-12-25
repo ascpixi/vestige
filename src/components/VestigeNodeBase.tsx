@@ -168,10 +168,7 @@ export function VestigeNodeBase({
   );
 }
 
-/**
- * Makes `dispose` release the resources of the node with the given ID, once the
- * node is removed from the graph.
- */
+/** Registers `dispose` to be called once the node with the given ID is removed from the graph. */
 export function useNodeDisposer(id: string, dispose?: () => void) {
   useEffect(() => {
     if (dispose) {
@@ -181,8 +178,8 @@ export function useNodeDisposer(id: string, dispose?: () => void) {
 }
 
 /**
- * Renders a button that removes the node with the given ID from the graph. The
- * node is disposed of when React Flow reports its removal (see `useNodeDisposer`).
+ * Renders a button that removes the node with the given ID from the graph. Use
+ * `useNodeDisposer` to release the resources of the node once it's removed.
  */
 export function NodeRemoveButton({ id }: { id: string }) {
   const { deleteElements } = useReactFlow();

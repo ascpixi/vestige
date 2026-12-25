@@ -110,11 +110,6 @@ export async function renderOffline(
     );
 }
 
-/**
- * Suspends an offline render after every block of `BLOCK_SIZE` frames, and
- * resumes it once `wait` resolves. `wait` is given the number of blocks
- * rendered so far.
- */
 function suspendAfterEveryBlock(
     context: tone.OfflineContext,
     length: number,
@@ -124,8 +119,8 @@ function suspendAfterEveryBlock(
 
     function suspendAfter(count: number) {
         // Browsers round suspension times up to the next render quantum. We aim
-        // half a frame early, so that floating-point errors can't make us land
-        // one render quantum late.
+        // half a frame early, so that floating-point errors can't make us land a
+        // whole quantum late.
         const time = (count * BLOCK_SIZE - 0.5) / native.sampleRate;
         if (time >= length)
             return;
@@ -143,12 +138,9 @@ function suspendAfterEveryBlock(
     suspendAfter(1);
 }
 
-/**
- * Returns the native `OfflineAudioContext` behind a Tone.js offline context.
- * Tone.js wraps contexts with standardized-audio-context, which doesn't expose
- * `suspend` for offline contexts, but keeps the native context in a private field.
- */
 function nativeOfflineContext(context: tone.OfflineContext): OfflineAudioContext {
+    // Tone.js wraps contexts with standardized-audio-context, which doesn't expose
+    // `suspend` for offline contexts, but keeps the native context in a private field.
     const raw = context.rawContext as unknown as Partial<OfflineAudioContext> & {
         _nativeOfflineAudioContext?: OfflineAudioContext
     };

@@ -38,8 +38,8 @@ const NEW_NODE_OFFSET = 20;
 const DEFAULT_VIEWPORT = { x: 500, y: 210, zoom: 1 };
 
 /**
- * How long plugins keep streaming after the user stops playback, in milliseconds.
- * This is a bit longer than the fade-out in `togglePlay`.
+ * The time plugins keep streaming for after the user stops playback, in milliseconds.
+ * A bit longer than the fade-out in `togglePlay`.
  */
 const PLUGIN_STOP_DELAY_MS = 500;
 
@@ -165,8 +165,8 @@ export default function App() {
     return () => { realtimeCtx.off("tick", handler); }
   }, [realtimeCtx, graphVer, playing, startCtxTime]);
 
-  // React runs effects twice in development. Loading the project twice would load
-  // every plugin in it twice, and the copies we throw away would keep running.
+  // React runs effects twice in development, and we don't want to load every plugin
+  // in the project twice.
   const loadedExisting = useRef(false);
 
   useEffect(() => {
@@ -233,8 +233,7 @@ export default function App() {
   async function cutSelected() {
     const selected = getSelection();
 
-    // The nodes have to stay around until they're copied, as plugins are asked for
-    // their state while copying.
+    // We ask plugins for their state while copying, so we can't delete the nodes before that.
     await copyNodes(selected, graph.edges);
     thisFlow?.deleteElements({ nodes: selected });
   }
@@ -450,8 +449,8 @@ export default function App() {
     [graph, mutator]
   );
 
-  // Connections that are made some time after the user lets go of them (see
-  // `onConnectEnd`) have to be added to the graph as it is at that point.
+  // Connections from `onConnectEnd` are made some time after the user lets go, so
+  // we add them to the latest graph.
   const latestGraph = useRef(graph);
   const latestMutator = useRef(mutator);
   latestGraph.current = graph;
@@ -471,7 +470,7 @@ export default function App() {
 
   const onConnectEnd = useCallback(
     (event: MouseEvent | TouchEvent, connection: flow.FinalConnectionState) => {
-      // A value that's dropped onto the editor of a plugin gets connected to
+      // When a value is dropped onto the editor of a plugin, we connect it to
       // whichever control of the plugin the user moves next.
       if (connection.isValid || connection.fromHandle?.id != VALUE_OUTPUT_HID)
         return;

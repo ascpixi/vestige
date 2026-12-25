@@ -1,5 +1,4 @@
-//! Loading of VST3 modules (`.vst3` bundles), and enumeration of the plugin
-//! classes they provide.
+//! Loads VST3 modules (`.vst3` bundles) and lists the plugin classes they provide.
 
 use std::ffi::{c_char, c_void, CStr};
 use std::path::Path;
@@ -10,14 +9,12 @@ use vst3::Steinberg::{
 };
 use vst3::{ComPtr, Interface};
 
-/// The category of classes that implement audio processors (`kVstAudioEffectClass`
-/// in the VST3 SDK). Other classes, like edit controllers, can't be instantiated
-/// on their own.
+/// The category of audio processor classes (`kVstAudioEffectClass` in the VST3 SDK).
 const AUDIO_MODULE_CLASS: &str = "Audio Module Class";
 
 type GetPluginFactoryProc = unsafe extern "system" fn() -> *mut IPluginFactory;
 
-/// Describes a class of plugins provided by a VST3 module.
+/// Represents a plugin class provided by a VST3 module.
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClassInfo {
@@ -39,11 +36,11 @@ impl ClassInfo {
     }
 }
 
-/// A loaded VST3 module, which acts as a factory for plugin instances.
+/// Represents a loaded VST3 module, which acts as a factory for plugin instances.
 pub struct Module {
     factory: ComPtr<IPluginFactory>,
 
-    // The library has to outlive the factory, so this has to be declared after it.
+    // The library has to outlive the factory, so we declare it after the factory.
     #[cfg(target_os = "macos")]
     _bundle: core_foundation::bundle::CFBundle,
 
@@ -78,9 +75,8 @@ impl Module {
         let bundle = CFBundle::new(url)
             .ok_or_else(|| format!("{} is not a valid bundle.", path.display()))?;
 
-        // Loading the executable explicitly (rather than letting the first symbol
-        // lookup do it) tells us why it failed - e.g. when the plugin was only built
-        // for Intel Macs, and we're running natively on Apple Silicon.
+        // We load the executable ourselves so that we can tell why it failed (e.g.
+        // when the plugin was only built for Intel Macs).
         let mut error = std::ptr::null_mut();
         if CFBundleLoadExecutableAndReturnError(bundle.as_concrete_TypeRef(), &mut error) == 0 {
             let reason = if error.is_null() {
@@ -241,8 +237,8 @@ impl Module {
     }
 }
 
-/// Calls the platform-specific entry point of a module, if it has one. Returns
-/// `false` if the module reported that it failed to initialize.
+/// Calls the entry point of a module, if it has one. Returns `false` if the module
+/// failed to initialize.
 #[cfg(target_os = "windows")]
 unsafe fn enter_module(library: &libloading::Library, _binary: &Path) -> bool {
     match library.get::<unsafe extern "system" fn() -> bool>(b"InitDll\0") {
@@ -251,8 +247,8 @@ unsafe fn enter_module(library: &libloading::Library, _binary: &Path) -> bool {
     }
 }
 
-/// Calls the platform-specific entry point of a module, if it has one. Returns
-/// `false` if the module reported that it failed to initialize.
+/// Calls the entry point of a module, if it has one. Returns `false` if the module
+/// failed to initialize.
 #[cfg(target_os = "linux")]
 unsafe fn enter_module(library: &libloading::Library, binary: &Path) -> bool {
     let Ok(entry) = library.get::<unsafe extern "C" fn(*mut c_void) -> bool>(b"ModuleEntry\0")
@@ -260,20 +256,19 @@ unsafe fn enter_module(library: &libloading::Library, binary: &Path) -> bool {
         return true;
     };
 
-    // `ModuleEntry` expects the handle that `dlopen` returned for the library. We
-    // can't get it out of `library` without consuming it, but opening an already
-    // loaded library again gives us the same handle. This leaves the reference
-    // count one higher than it should be, which is fine, as modules are never unloaded.
+    // `ModuleEntry` wants the `dlopen` handle of the library, which we can't get
+    // out of `library` without consuming it. Opening the library again gives us
+    // the same handle. This leaks a reference, but we never unload modules anyway.
     match libloading::os::unix::Library::new(binary) {
         Ok(handle) => entry(handle.into_raw()),
         Err(_) => false,
     }
 }
 
-/// Gets the path to the binary inside a `.vst3` bundle, as described by
-/// https://steinbergmedia.github.io/vst3_dev_portal/pages/Technical+Documentation/Locations+Format/Plugin+Format.html
 #[cfg(not(target_os = "macos"))]
 fn binary_path(bundle: &Path) -> Result<std::path::PathBuf, String> {
+    // Bundle layout: https://steinbergmedia.github.io/vst3_dev_portal/pages/Technical+Documentation/Locations+Format/Plugin+Format.html
+
     // Older plugins for Windows are distributed as a single DLL with a .vst3 extension.
     if bundle.is_file() {
         return Ok(bundle.to_path_buf());
@@ -311,9 +306,8 @@ fn binary_path(bundle: &Path) -> Result<std::path::PathBuf, String> {
     Ok(binary)
 }
 
-/// Converts a class ID to a hex string. The string is the same on all platforms,
-/// even though class IDs are laid out differently in memory on Windows. This
-/// makes projects that reference plugins portable between operating systems.
+/// Converts the given class ID to a hex string. The string is the same on all
+/// platforms, so projects that reference plugins stay portable.
 pub fn tuid_to_string(tuid: &TUID) -> String {
     canonical_tuid_order(tuid)
         .iter()
@@ -321,7 +315,7 @@ pub fn tuid_to_string(tuid: &TUID) -> String {
         .collect()
 }
 
-/// The inverse of `tuid_to_string`.
+/// Inverse of `tuid_to_string`.
 pub fn tuid_from_string(text: &str) -> Option<TUID> {
     if text.len() != 32 || !text.is_ascii() {
         return None;
@@ -337,12 +331,11 @@ pub fn tuid_from_string(text: &str) -> Option<TUID> {
     Some(ordered.map(|x| x as c_char))
 }
 
-/// On Windows, the first three fields of a class ID are stored in little-endian
-/// order (as COM GUIDs are). Elsewhere, all bytes are stored in the order they
-/// are written in. This returns the bytes in the latter order on all platforms.
 fn canonical_tuid_order(tuid: &TUID) -> [u8; 16] {
     let bytes = tuid.map(|x| x as u8);
 
+    // On Windows, the first three fields of a class ID are little-endian, like in
+    // COM GUIDs. We always want the bytes in the order they're written in.
     if cfg!(target_os = "windows") {
         let [a0, a1, a2, a3, b0, b1, c0, c1, rest @ ..] = bytes;
 

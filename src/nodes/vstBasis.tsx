@@ -16,18 +16,18 @@ const COLOR_CONFIRM_DELAY_MS = 1000;
 /** Represents the kind of plugins a VST node can host. */
 export type VstNodeKind = "instrument" | "effect";
 
-/** Identifies the plugin that a VST node uses. */
+/** Represents a reference to the plugin a VST node uses. */
 export interface PluginReference {
   /** The path to the plugin's bundle, on the computer the project was saved on. */
   path: string;
 
-  /** The class ID of the plugin, which tells it apart from others in the same bundle. */
+  /** The class ID of the plugin within its bundle. */
   classId: string;
 
   name: string;
 }
 
-/** A parameter of a plugin that the user chose to show on its node. */
+/** Represents a plugin parameter that the user chose to show on its node. */
 export interface ExposedParameter {
   id: number;
   name: string;
@@ -41,9 +41,9 @@ export type VstNodeStatus =
   { type: "READY", plugin: VstPlugin } |
   { type: "UNAVAILABLE", reason: string };
 
-/** The form a VST node is saved in. */
+/** Represents the serialized form of a VST node. */
 interface SerializedVstNode {
-  /** The plugin, if one was chosen. */
+  /** The plugin of the node, if one was chosen. */
   r?: PluginReference;
 
   /** The state of the plugin, as returned by `VstPlugin.getState`. */
@@ -60,29 +60,28 @@ interface SerializedVstNode {
   }[];
 }
 
-/** Returns the ID of the handle that automates the plugin parameter `id`. */
+/** Gets the ID of the handle that automates the plugin parameter with the given `id`. */
 export function vstParamHandleId(id: number) {
   return paramHandleId(`vst-${id}`);
 }
 
 /**
- * Holds the plugin of a VST node, along with everything needed to save and
- * restore it. The audio of the node flows through `input` and `output`, which
- * exist even when no plugin is loaded.
+ * Represents the state of a VST node, including its plugin. The audio of the node
+ * flows through `input` and `output`, which exist even when no plugin is loaded.
  */
 export class VstNodeState {
   status: VstNodeStatus = { type: "UNAVAILABLE", reason: "No plugin was chosen for this node." };
   reference: PluginReference | null = null;
   exposed: ExposedParameter[] = [];
 
-  /** The size of the plugin's editor, once it's shown. */
+  /** The size of the plugin's editor, or `null` if it isn't shown. */
   editorSize: EditorSize | null = null;
 
   editorError: string | null = null;
 
   /**
-   * The parameter the user last moved in the plugin's editor, if it isn't exposed
-   * already. This makes it easy to automate a control the user is looking at.
+   * Known colors for the VST node. These are automagically generated from the
+   * plugin's window by taking its color scheme.
    */
   colors: NodeColors | null = null;
 
@@ -92,13 +91,10 @@ export class VstNodeState {
   readonly input = new tone.Gain();
   readonly output = new tone.Gain();
 
-  /**
-   * The state the plugin was restored from. We hold onto it when the plugin
-   * can't be loaded, so that saving the project again doesn't lose it.
-   */
+  // If the plugin can't be loaded, we keep its state around so that saving the
+  // project again doesn't lose it.
   private savedState: Uint8Array | null = null;
 
-  /** Called with the next parameter the user moves in the plugin's editor. See `learnFrom`. */
   private onLearned: ((parameterId: number) => void) | null = null;
 
   private listeners = new Set<() => void>();
@@ -116,17 +112,17 @@ export class VstNodeState {
     return this.status.type == "READY" ? this.status.plugin : null;
   }
 
-  /** The name of the plugin, as far as we know it. */
+  /** The name of the plugin, if known. */
   get name() {
     return this.plugin?.pluginClass.name ?? this.reference?.name ?? null;
   }
 
-  /** `true` while waiting for the user to move the control they want to automate. */
+  /** If `true`, the node is waiting for the user to move the control they want to automate. */
   get isLearning() {
     return this.onLearned != null;
   }
 
-  /** Calls `listener` every time the state changes. Returns a function that stops calling it. */
+  /** Registers a listener invoked each time the state changes. Returns a function that removes it. */
   subscribe(listener: () => void) {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
@@ -139,8 +135,8 @@ export class VstNodeState {
   }
 
   /**
-   * Loads the plugin from the bundle at `path`, replacing the current one.
-   * Errors are reported through `status` rather than thrown.
+   * Loads the plugin from the bundle at the given `path`, replacing the current one.
+   * Errors are reported through `status` instead of being thrown.
    */
   async load(path: string, classId: string | null, state: Uint8Array | null, name: string) {
     this.reference = { path, classId: classId ?? "", name };
@@ -206,7 +202,6 @@ export class VstNodeState {
     await this.showEditor(plugin);
   }
 
-  /** Called when the user moves a control in the plugin's own editor. */
   private handleEditorEdit(plugin: VstPlugin, id: number, value: number) {
     const exposed = this.exposed.find(x => x.id == id);
     if (exposed) {
@@ -231,7 +226,6 @@ export class VstNodeState {
     this.changed();
   }
 
-  /** Embeds the editor of the plugin in the node. */
   private async showEditor(plugin: VstPlugin) {
     // Plugins loaded for offline renders are never seen by the user.
     if (plugin.isOffline)
@@ -301,11 +295,9 @@ export class VstNodeState {
     this.changed();
   }
 
-  /**
-   * Effects that can't be loaded pass their input through, so that the rest
-   * of the project still sounds as close to the original as possible.
-   */
   private setBypass(bypass: boolean) {
+    // Effects that can't be loaded pass their input through, so that the project
+    // still sounds as close to the original as possible.
     if (this.kind != "effect" || bypass == this.bypassed)
       return;
 
@@ -319,7 +311,6 @@ export class VstNodeState {
     this.bypassed = bypass;
   }
 
-  /** Updates the names and values of the exposed parameters from those of the plugin. */
   private syncExposed(parameters: PluginParameter[]) {
     for (const exposed of this.exposed) {
       const parameter = parameters.find(x => x.id == exposed.id);
@@ -333,7 +324,7 @@ export class VstNodeState {
     this.changed();
   }
 
-  /** Shows the parameter on the node, which allows other nodes to automate it. */
+  /** Shows the given parameter on the node, allowing other nodes to automate it. */
   expose(parameter: PluginParameter) {
     if (this.exposed.some(x => x.id == parameter.id))
       return;
@@ -348,7 +339,7 @@ export class VstNodeState {
     this.changed();
   }
 
-  /** The inverse of `expose`. Connections to the parameter have to be removed separately. */
+  /** Inverse of `expose`. Connections to the parameter have to be removed separately. */
   unexpose(id: number) {
     this.exposed = this.exposed.filter(x => x.id != id);
     delete this.parameters[vstParamHandleId(id)];
@@ -357,8 +348,7 @@ export class VstNodeState {
 
   /**
    * Waits for the user to move a control in the plugin's editor, then exposes the
-   * parameter behind it and calls `onLearned` with its ID. This lets the user
-   * connect another node to a control by pointing at it.
+   * parameter behind it and invokes `onLearned` with its ID.
    */
   learnFrom(onLearned: (parameterId: number) => void) {
     this.onLearned = onLearned;
@@ -370,15 +360,15 @@ export class VstNodeState {
     this.changed();
   }
 
-  /** Returns the `Automatable` of an exposed parameter. */
+  /** Gets the `Automatable` of the exposed parameter with the given `id`. */
   automatable(id: number): Automatable | undefined {
     return this.parameters[vstParamHandleId(id)];
   }
 
   /**
-   * Changes the value of a plugin parameter, where `value` is in the range of
-   * [0.0; 1.0]. Prefer `editParameter` for changes made by the user, as this
-   * doesn't notify subscribers (automation calls this many times per second).
+   * Changes the value of the given plugin parameter, where `value` is in the range
+   * of [0.0; 1.0]. Doesn't notify subscribers. Prefer `editParameter` for changes
+   * made by the user.
    */
   setParameter(id: number, value: number) {
     const exposed = this.exposed.find(x => x.id == id);
@@ -390,9 +380,9 @@ export class VstNodeState {
   }
 
   /**
-   * Changes the value of a plugin parameter because the user moved its slider.
-   * Unlike `setParameter`, this applies the change right away (instead of at
-   * the current point of the audio stream), and notifies subscribers.
+   * Changes the value of the given plugin parameter after the user moved its slider.
+   * Unlike `setParameter`, the change applies right away instead of at the current
+   * point of the audio stream, and subscribers are notified.
    */
   editParameter(id: number, value: number) {
     const exposed = this.exposed.find(x => x.id == id);
@@ -458,7 +448,7 @@ export function errorMessage(err: unknown) {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** Returns the status of `vst`, re-rendering the component whenever anything about `vst` changes. */
+/** Gets the status of the given `vst`, re-rendering the component whenever `vst` changes. */
 export function useVstStatus(vst: VstNodeState) {
   return useSyncExternalStore(
     listener => vst.subscribe(listener),
@@ -471,7 +461,7 @@ interface VstNodeData {
   vst: VstNodeState;
 }
 
-/** Serializes VST nodes, which store their plugin's state along with their own. */
+/** Provides a `NodeDataSerializer` for VST nodes, which also saves the state of their plugin. */
 export abstract class VstNodeSerializer<T extends VstNodeData> implements NodeDataSerializer<T> {
   abstract type: string;
   abstract make(): T;

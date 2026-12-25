@@ -11,22 +11,22 @@ import {
     BridgeInfo, ProcessorMessage, ProcessorNotification, ProcessorOptions, TimedPluginEvent, WorkerMessage
 } from "./protocol";
 
-/** The velocity that notes are played with, as Vestige notes don't have velocities. */
+/** The velocity of all notes sent to plugins, as Vestige notes don't have velocities. */
 const NOTE_VELOCITY = 0.8;
 
-/** A plugin installed on the system. */
+/** Represents a plugin installed on the system. */
 export interface PluginEntry {
     /** The path to the `.vst3` bundle the plugin is in. */
     path: string;
 
-    /** Identifies the plugin among others in the same bundle. */
+    /** The ID of the plugin class within its bundle. */
     classId: string;
 
     name: string;
     kind: "instrument" | "effect";
 }
 
-/** Describes a plugin class contained in a bundle. */
+/** Represents a plugin class contained in a bundle. */
 export interface PluginClass {
     id: string;
     name: string;
@@ -35,13 +35,13 @@ export interface PluginClass {
     subCategories: string;
 }
 
-/** An automatable parameter of a plugin. */
+/** Represents an automatable parameter of a plugin. */
 export interface PluginParameter {
     id: number;
     name: string;
     units: string;
 
-    /** The number of discrete steps the parameter has. `0` means that the parameter is continuous. */
+    /** The number of discrete steps of the parameter, or `0` if the parameter is continuous. */
     stepCount: number;
 
     /** The default value of the parameter, in the range of [0.0; 1.0]. */
@@ -51,7 +51,7 @@ export interface PluginParameter {
     value: number;
 }
 
-/** The size of a plugin's editor at a zoom level of 100%, in CSS pixels. */
+/** Represents the size of a plugin's editor at a zoom level of 100%, in CSS pixels. */
 export interface EditorSize {
     width: number;
     height: number;
@@ -94,25 +94,21 @@ interface ParameterEdited {
 let pluginsPromise: Promise<PluginEntry[]> | null = null;
 
 /**
- * Returns all VST3 plugins installed on the system. Plugins that weren't seen
- * before have to be scanned first, which can take a while, so the result is
- * remembered for the rest of the session.
+ * Returns all VST3 plugins installed on the system. The first call can take a while,
+ * as new plugins have to be scanned. The result is cached for the rest of the session.
  */
 export function findPlugins() {
     pluginsPromise ??= invoke<PluginEntry[]>("vst_find_plugins");
     return pluginsPromise;
 }
 
-/** Plugins that process audio in real-time, as opposed to ones in offline renders. */
 const realtimePlugins = new Set<VstPlugin>();
 
-/** Whether real-time plugins should currently be streaming audio. See `setPluginsStreaming`. */
 let streaming = false;
 
 /**
- * Starts or stops streaming audio through all real-time plugins. Plugins can't
- * be heard while Vestige is stopped, so streaming them then would only waste
- * processing time.
+ * Starts or stops streaming audio through all real-time plugins. There's no need
+ * to stream while Vestige is stopped.
  */
 export function setPluginsStreaming(enabled: boolean) {
     streaming = enabled;
@@ -124,10 +120,6 @@ export function setPluginsStreaming(enabled: boolean) {
 
 let workerPromise: Promise<Worker> | null = null;
 
-/**
- * Returns the worker that relays audio between plugins and their worklets,
- * starting it if it isn't running yet.
- */
 function getWorker() {
     workerPromise ??= (async () => {
         const worker = new VstWorker();
@@ -144,7 +136,6 @@ function postToWorker(worker: Worker, message: WorkerMessage, transfer: Transfer
     worker.postMessage(message, transfer);
 }
 
-/** Contexts that the VST processor module has been added to. */
 const contextsWithProcessor = new WeakMap<tone.BaseContext, Promise<void>>();
 
 function addProcessorModule(context: tone.BaseContext) {
@@ -161,11 +152,11 @@ function addProcessorModule(context: tone.BaseContext) {
 }
 
 /**
- * A VST3 plugin, loaded by the native side of Vestige, that audio can be routed
- * through via the `input` and `output` nodes. Only available in the desktop app.
+ * Represents a VST3 plugin loaded by the native side of Vestige. Audio can be routed
+ * through it via `input` and `output`. Only available in the desktop app.
  */
 export class VstPlugin {
-    /** The node to connect audio that the plugin should process to. */
+    /** The node that receives the audio the plugin should process. */
     readonly input: tone.Gain;
 
     /** The node that outputs the audio the plugin produces. */
@@ -190,8 +181,7 @@ export class VstPlugin {
         private node: AudioWorkletNode,
         private offline: boolean
     ) {
-        // Tone.js switches its global context during offline renders, so we have
-        // to be explicit about which one these belong to.
+        // Tone.js switches its global context during offline renders, so we pass ours explicitly.
         this.input = new tone.Gain({ context });
         this.output = new tone.Gain({ context });
 
@@ -206,11 +196,9 @@ export class VstPlugin {
     }
 
     /**
-     * Loads the plugin from the bundle at `path`. Plugins are created in the current
-     * Tone.js context, which may be an offline one.
-     *
-     * @param classId Selects a plugin in a bundle that contains more than one.
-     * @param state The state to restore, as previously returned by `getState`.
+     * Loads a plugin from the bundle at `path`, in the current Tone.js context (which
+     * may be an offline one). `classId` selects a plugin in bundles that contain more
+     * than one. If specified, `state` is restored, as previously returned by `getState`.
      */
     static async load(path: string, classId: string | null, state: Uint8Array | null) {
         // We have to grab the context right away, as Tone.js may switch it while we wait.
@@ -252,8 +240,8 @@ export class VstPlugin {
                 processorOptions
             });
 
-            // The processor and the worker talk to each other directly, so that the
-            // main thread doesn't have to relay any audio.
+            // We let the processor and the worker talk directly, so that audio never
+            // has to go through the main thread.
             const channel = new MessageChannel();
             postToProcessor(node, { type: "bridge", port: channel.port1 }, [channel.port1]);
 
@@ -278,22 +266,25 @@ export class VstPlugin {
         }
     }
 
-    /** The plugin class that this plugin is an instance of. */
+    /** The class of the plugin. */
     get pluginClass() { return this.info.class; }
 
     /** The path to the bundle this plugin was loaded from. */
     get path() { return this.info.path; }
 
-    /** `true` if the plugin generates audio from notes, and `false` if it processes audio. */
+    /** If `true`, the plugin is an instrument, generating audio from notes. Otherwise, it's an effect. */
     get isInstrument() { return this.info.instrument; }
 
-    /** `true` if the plugin was loaded for an offline render. */
+    /** If `true`, the plugin was loaded for an offline render. */
     get isOffline() { return this.offline; }
 
-    /** The automatable parameters of the plugin, as of when it was loaded. */
+    /** The automatable parameters of the plugin. Call `fetchParameters` to update them. */
     get parameters() { return this.info.parameters; }
 
-    /** Use `setPluginsStreaming` instead, which applies to all plugins. */
+    /**
+     * Starts or stops streaming audio through the plugin. Prefer `setPluginsStreaming`,
+     * which applies to all plugins.
+     */
     setStreaming(enabled: boolean) {
         postToProcessor(this.node, { type: "streaming", enabled });
     }
@@ -311,9 +302,9 @@ export class VstPlugin {
     }
 
     /**
-     * Changes the value of a parameter at the current point of the audio stream,
-     * where `value` is in the range of [0.0; 1.0]. This is meant for automation -
-     * changes made by the user should use `editParameter`.
+     * Changes the value of the parameter `id` at the current point of the audio stream.
+     * `value` is in the range of [0.0; 1.0]. Meant for automation - for changes made by
+     * the user, use `editParameter`.
      */
     setParameter(id: number, value: number) {
         this.sendEvents([{
@@ -325,9 +316,8 @@ export class VstPlugin {
     }
 
     /**
-     * Changes the value of a parameter right away, where `value` is in the range
-     * of [0.0; 1.0]. Unlike `setParameter`, this works even while the plugin isn't
-     * streaming audio.
+     * Changes the value of the parameter `id` right away. `value` is in the range of
+     * [0.0; 1.0]. Unlike `setParameter`, this works even while the plugin isn't streaming.
      */
     editParameter(id: number, value: number) {
         if (this.disposed)
@@ -343,15 +333,15 @@ export class VstPlugin {
         postToProcessor(this.node, { type: "events", events });
     }
 
-    /** Fetches the current list of automatable parameters from the plugin. */
+    /** Gets the current automatable parameters of the plugin, updating `parameters`. */
     async fetchParameters() {
         this.info.parameters = await invoke<PluginParameter[]>("vst_parameters", { instance: this.info.id });
         return this.info.parameters;
     }
 
     /**
-     * Formats a value of a parameter the way the plugin itself would display it,
-     * e.g. `-6.0 dB`. Returns `null` if the plugin can't do that.
+     * Formats the given `value` of the parameter `id` the way the plugin displays it,
+     * e.g. `-6.0 dB`. Returns `null` if the plugin can't format it.
      */
     async parameterText(id: number, value: number) {
         const text = await invoke<string | null>("vst_parameter_text", {
@@ -364,9 +354,9 @@ export class VstPlugin {
     }
 
     /**
-     * Returns the current values of the given parameters, formatted the way the
-     * plugin would display them. Values the plugin can't format are shown as
-     * percentages.
+     * Returns the current values of the given parameters, formatted the way the plugin
+     * displays them and keyed by parameter ID. Values the plugin can't format are given
+     * as percentages.
      */
     async currentValueTexts(ids: number[]) {
         const values = await invoke<{ id: number, value: number, text: string | null }[]>(
@@ -380,7 +370,6 @@ export class VstPlugin {
         ]));
     }
 
-    /** Appends the units of the parameter `id` to a formatted value of it, if it has units. */
     private withUnits(id: number, text: string | null) {
         const units = this.info.parameters.find(x => x.id == id)?.units;
         return text && units ? `${text} ${units}` : text;
@@ -512,9 +501,9 @@ export class VstPlugin {
     }
 
     /**
-     * During an offline render, tells the plugin that all events have been sent,
-     * and waits until it finishes processing `count` blocks. The render has to be
-     * suspended while waiting, as the plugin can't keep up with it otherwise.
+     * Tells the plugin that all events have been sent, and waits until it has processed
+     * `count` blocks. Only valid for plugins in offline renders, which should be
+     * suspended while waiting.
      */
     async waitForBlocks(count: number) {
         if (!this.offline)

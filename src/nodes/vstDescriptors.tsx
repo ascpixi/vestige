@@ -5,10 +5,7 @@ import { PluginEntry } from "../vst/plugin";
 import { createVstEffectNode } from "./effect/VstEffectNode";
 import { createVstInstrumentNode } from "./instrument/VstInstrumentNode";
 
-/**
- * Returns a `NodeTypeDescriptor` which describes nodes that host the given
- * plugin. Each installed plugin is listed as a node type of its own.
- */
+/** Returns a `NodeTypeDescriptor` which describes nodes that host the given plugin. */
 export function vstPluginDescriptor(plugin: PluginEntry): NodeTypeDescriptor {
   return {
     displayName: plugin.name,

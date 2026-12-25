@@ -1,8 +1,5 @@
-//! Hosting of VST3 plugins. The webview drives everything through the commands
-//! defined here, and streams audio through the bridge in `bridge.rs`.
-//!
-//! Commands that touch plugins are synchronous, which makes Tauri run them on the
-//! main thread - plugins expect everything except audio processing to happen there.
+//! Hosts VST3 plugins. The webview controls them through the commands defined here,
+//! and streams audio to them through the bridge in `bridge.rs`.
 
 // VST3 enums are signed on Windows and unsigned everywhere else, so some casts
 // that are needed on one platform are redundant on the other.
@@ -44,8 +41,8 @@ pub struct VstHost {
     bridge: Bridge,
     next_id: AtomicU32,
 
-    /// Every module we have loaded so far. Modules are never unloaded, as some
-    /// plugins don't expect to be loaded again after being unloaded once.
+    // We never unload modules, as some plugins don't expect to be loaded again
+    // after being unloaded once.
     modules: Mutex<HashMap<PathBuf, Arc<Module>>>,
 }
 
@@ -120,6 +117,10 @@ pub fn run_on_main_thread<T: Send + 'static>(
         .map_err(|_| "The main thread dropped a task without running it.".to_owned())
 }
 
+// Commands that touch plugins are synchronous, so Tauri runs them on the main thread.
+// Plugins expect everything except audio processing to happen there.
+
+/// Returns what the webview needs to connect to the audio bridge.
 #[tauri::command]
 pub fn vst_bridge(host: State<'_, VstHost>) -> Bridge {
     host.bridge.clone()
@@ -132,9 +133,8 @@ pub fn vst_find_plugins(app: AppHandle) -> Vec<PluginEntry> {
     scan::find_plugins(&app)
 }
 
-/// If Vestige was started as a plugin scanning process (see `scan.rs`), scans
-/// the requested bundle, prints its plugins as JSON, and returns the exit code
-/// the process should exit with. Otherwise, returns `None`.
+/// Runs the plugin scanner if Vestige was started as a scanning process (see `scan.rs`),
+/// and returns the exit code the process should exit with. Otherwise, returns `None`.
 pub fn run_scanner_if_requested() -> Option<i32> {
     let mut arguments = std::env::args_os().skip(1);
 
@@ -200,6 +200,7 @@ pub fn vst_load(
     Ok(info)
 }
 
+/// Unloads a plugin, hiding its editor if it's shown.
 #[tauri::command]
 pub fn vst_unload(host: State<'_, VstHost>, instance: u32) {
     editor::hide(&host.editors, instance);
@@ -208,8 +209,7 @@ pub fn vst_unload(host: State<'_, VstHost>, instance: u32) {
     host.instances.lock().unwrap().remove(&instance);
 }
 
-/// Unloads all plugins. This has to happen whenever the webview loads a page,
-/// as plugins loaded by the previous page can't be reached anymore.
+/// Unloads all plugins. This should be called whenever the webview loads a page.
 pub fn unload_all(app: &AppHandle) {
     let host = app.state::<VstHost>();
     let ids: Vec<u32> = host.instances.lock().unwrap().keys().copied().collect();
@@ -219,11 +219,14 @@ pub fn unload_all(app: &AppHandle) {
     }
 }
 
+/// Returns the parameters of a plugin.
 #[tauri::command]
 pub fn vst_parameters(host: State<'_, VstHost>, instance: u32) -> Result<Vec<Parameter>, String> {
     Ok(host.instance(instance)?.parameters())
 }
 
+/// Formats `value` the way the plugin would display the parameter `id`. Returns
+/// `None` if the plugin can't do that.
 #[tauri::command]
 pub fn vst_parameter_text(
     host: State<'_, VstHost>,
@@ -247,7 +250,7 @@ pub fn vst_edit_parameter(
     Ok(())
 }
 
-/// The current value of a parameter, as returned by `vst_parameter_values`.
+/// Represents the current value of a parameter, as returned by `vst_parameter_values`.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct ParameterValue {
     id: u32,
@@ -257,7 +260,7 @@ pub struct ParameterValue {
     text: Option<String>,
 }
 
-/// Returns the current values of the parameters `ids`.
+/// Returns the current values of the parameters with the given `ids`.
 #[tauri::command]
 pub fn vst_parameter_values(
     host: State<'_, VstHost>,
@@ -282,6 +285,7 @@ pub fn vst_parameter_values(
     Ok(values)
 }
 
+/// Returns the state of a plugin, as raw bytes.
 #[tauri::command]
 pub fn vst_get_state(host: State<'_, VstHost>, instance: u32) -> Result<Response, String> {
     Ok(Response::new(host.instance(instance)?.state()))

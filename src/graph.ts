@@ -52,16 +52,15 @@ export abstract class NodeData implements Record<string, unknown> {
     beforeRender?(): Promise<void> | void;
 
     /**
-     * Called after an offline render. Nodes created for the render aren't used
-     * afterwards, so this is the place to release any resources they hold.
+     * Called after an offline render. The node won't be used afterwards, so it
+     * should release any resources it holds.
      */
     afterRender?(): Promise<void> | void;
 
     /**
-     * If implemented, offline renders are suspended after every block of
-     * `BLOCK_SIZE` frames (as defined in `vst/protocol.ts`), and only resumed
-     * after the returned promise resolves. `count` is the number of blocks
-     * rendered so far.
+     * Called after every block of `BLOCK_SIZE` frames (see `vst/protocol.ts`) of an
+     * offline render. The render stays suspended until the returned promise resolves.
+     * `count` is the number of blocks rendered so far.
      */
     waitForRenderedBlocks?(count: number): Promise<void>;
 

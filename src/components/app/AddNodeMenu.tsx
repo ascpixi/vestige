@@ -61,19 +61,15 @@ function searchRank(text: string, query: string) {
   return 3;
 }
 
-/**
- * The kinds of installed plugins listed in each category, after the nodes that
- * come with Vestige.
- */
+/** The kind of installed plugins listed in each category, after the built-in nodes. */
 const PLUGIN_CATEGORIES: Partial<Record<string, PluginEntry["kind"]>> = {
   Instruments: "instrument",
   Effects: "effect"
 };
 
 /**
- * Returns the plugins installed on the system, or `null` while they're being
- * looked for. Always returns `null` outside of the desktop app, as plugins are
- * hosted natively.
+ * Gets the plugins installed on the system, or `null` while we're looking for them.
+ * Always `null` outside of the desktop app.
  */
 function useInstalledPlugins() {
   const [plugins, setPlugins] = useState<PluginEntry[] | null>(null);
@@ -217,7 +213,6 @@ export function AddNodeMenu({ x, y, show, onNodeChoose, onClose }: {
   // There can be a lot of plugins, so the submenu scrolls instead of going off-screen.
   const submenuMaxHeight = viewportHeight - top - submenuTop - WINDOW_MARGIN;
 
-  /** Returns the entries for installed plugins in the category with the given name. */
   function getPluginEntries(category: string) {
     const kind = PLUGIN_CATEGORIES[category];
 

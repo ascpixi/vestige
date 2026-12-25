@@ -19,11 +19,11 @@ export function NodePort({ nodeId, kind, type, handleId, title, align, children 
   kind: "input" | "output",
   type: "value" | "signal" | "notes",
 
-  /** Describes the port when it's hovered. Useful for ports without a visible label. */
+  /** The text shown when the port is hovered. Useful for ports without a visible label. */
   title?: string,
 
   /**
-   * Where the handle is placed next to `children`. Defaults to `top`, which lines it
+   * The alignment of the handle next to `children`. Defaults to `top`, which lines it
    * up with the first line of text.
    */
   align?: "top" | "center"
