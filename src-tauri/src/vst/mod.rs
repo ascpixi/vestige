@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
+use std::time::Duration;
 
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
@@ -32,7 +33,9 @@ use scan::PluginEntry;
 /// The header that carries the instance ID for commands with a binary body.
 const INSTANCE_HEADER: &str = "vst-instance";
 
-/// All loaded plugin instances, keyed by their IDs.
+const IDLE_PROCESSING_INTERVAL: Duration = Duration::from_millis(30);
+
+/// Represents all loaded plugin instances, keyed by their IDs.
 pub type Instances = Arc<Mutex<HashMap<u32, Arc<PluginInstance>>>>;
 
 pub struct VstHost {
@@ -73,6 +76,7 @@ impl VstHost {
 pub fn init(app: &AppHandle) -> Result<(), String> {
     let instances = Instances::default();
     let bridge = bridge::start(app.clone(), instances.clone())?;
+    start_idle_processing(instances.clone());
 
     app.manage(VstHost {
         instances,
@@ -83,6 +87,20 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     });
 
     Ok(())
+}
+
+fn start_idle_processing(instances: Instances) {
+    // We keep processing silence while no audio is streamed, like DAWs do while
+    // their transport is stopped. Some plugins only apply parameter changes or
+    // update their editors while processing.
+    std::thread::spawn(move || loop {
+        std::thread::sleep(IDLE_PROCESSING_INTERVAL);
+
+        let current: Vec<_> = instances.lock().unwrap().values().cloned().collect();
+        for instance in current {
+            instance.process_idle_block();
+        }
+    });
 }
 
 /// Runs `task` on the main thread, and waits for its result.

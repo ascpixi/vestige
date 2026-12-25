@@ -40,12 +40,10 @@ pub const MAX_BLOCK_SIZE: usize = 4096;
 const PRE_ROLL_BLOCKS: usize = 4;
 const PRE_ROLL_BLOCK_SIZE: usize = 512;
 
-/// If no block was processed for this long, audio isn't being streamed to the
-/// plugin. See `PluginInstance::edit_parameter`.
+/// If no block was processed for this long, we assume no audio is being streamed.
 const IDLE_AFTER: Duration = Duration::from_millis(100);
 
-/// The length of the silent block processed to apply parameter changes while
-/// no audio is being streamed, in frames.
+/// The length of the blocks processed by `process_idle_block`, in frames.
 const IDLE_BLOCK_SIZE: usize = 128;
 
 /// Vestige doesn't have a notion of tempo, but many plugins (e.g. tempo-synced
@@ -407,10 +405,8 @@ impl PluginInstance {
         parameters
     }
 
-    /// Changes the value of the parameter `id` right away, as opposed to at a
-    /// specific point in the audio stream. The editor of the plugin shows the
-    /// change immediately, and the processor applies it at the start of the next
-    /// block - even if no audio is being streamed right now.
+    /// Changes the value of the parameter `id` right away. To change it at a
+    /// specific point in the audio stream, use `ProcessEvent::Parameter` instead.
     pub fn edit_parameter(&self, id: ParamID, value: ParamValue) {
         unsafe { self.plugin().controller.setParamNormalized(id, value) };
         self.shared
@@ -419,17 +415,29 @@ impl PluginInstance {
             .unwrap()
             .push((id, value));
 
-        let last_block = self.plugin().processing.lock().unwrap().last_block;
-        if last_block.is_some_and(|x| x.elapsed() < IDLE_AFTER) {
+        // Otherwise, the processor wouldn't hear about the change until playback
+        // starts again. JUCE plugins only update their editors once the processor
+        // applies a change.
+        self.process_idle_block();
+    }
+
+    /// Processes a short block of silence if no audio is being streamed (e.g.
+    /// because Vestige is stopped). Does nothing for instances that render offline.
+    pub fn process_idle_block(&self) {
+        let processing = self.plugin().processing.lock().unwrap();
+        let streaming = processing
+            .last_block
+            .is_some_and(|x| x.elapsed() < IDLE_AFTER);
+
+        let offline = processing.setup.is_some_and(|x| x.offline);
+        drop(processing);
+
+        if streaming || offline {
             return;
         }
 
-        // No audio is being streamed (e.g. because Vestige is stopped), so the
-        // processor wouldn't hear about the change until playback starts again.
-        // Some plugins (like all JUCE-based ones) only update their editors once
-        // the processor applies a change, so we process a short block of silence
-        // ourselves. We also report that we're not playing, which makes JUCE
-        // plugins apply changes from `setParamNormalized` right away.
+        // We report that we're not playing, which makes JUCE plugins apply
+        // changes from `setParamNormalized` right away.
         let silence = vec![0.0; IDLE_BLOCK_SIZE * 2];
         let mut output = vec![0.0; IDLE_BLOCK_SIZE * 2];
         self.process_block(IDLE_BLOCK_SIZE, &silence, &[], &mut output, false);
