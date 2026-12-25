@@ -114,6 +114,7 @@ export default function App() {
       console.log("⏹️ Stopping");
       tone.getDestination().volume.rampTo(-Infinity, 0.25);
       graph.nodes.forEach(x => x.data.onPlaybackStop?.());
+      graph.releaseNotes();
     }
 
     setPlaying(!playing);

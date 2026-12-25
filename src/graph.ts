@@ -603,6 +603,12 @@ export class Automatable {
     }
 }
 
+/** Represents the notes that an instrument is holding down because of a single connection. */
+interface HeldNotes {
+    instrumentId: string;
+    pitches: number[];
+}
+
 /**
  * Represents a Vestige graph - a collection of `VestigeNode` and `Edge` objects.
  * Objects of this class are considered immutable and may be safely used from stateful
@@ -629,7 +635,7 @@ export class VestigeGraph {
      * For each note generator-to-instrument connection, stores the previous
      * notes (in MIDI pitches) that were active in the previous pulse.
      */
-    private prevNoteMap: Map<string, number[]> = new Map();
+    private prevNoteMap: Map<string, HeldNotes> = new Map();
 
     copyInternals(from: VestigeGraph) {
         this.prevNoteMap = from.prevNoteMap;
@@ -642,6 +648,23 @@ export class VestigeGraph {
     traceGraph(time: number) {
        this.traceValues(time);
        this.traceNotes(time);
+    }
+
+    /** Releases all notes held down by instruments. Should be called when playback stops. */
+    releaseNotes() {
+        for (const [key, held] of this.prevNoteMap) {
+            this.releaseConnection(key, held);
+        }
+    }
+
+    private releaseConnection(key: string, { instrumentId, pitches }: HeldNotes) {
+        this.prevNoteMap.delete(key);
+
+        const instrument = this.nodes.find(x => x.id == instrumentId);
+        if (instrument?.data.nodeType != "INSTRUMENT" || pitches.length == 0)
+            return;
+
+        instrument.data.generator.accept(pitches.map(pitch => ({ pitch, type: "NOTE_OFF" })));
     }
 
     /** Forwards outputs from `VALUE` nodes to their final destinations. */
@@ -717,6 +740,9 @@ export class VestigeGraph {
     private traceNotes(time: number) {
         // Maps node IDs of `NOTES` generators to the inputs they received so far. 
         const awaitingNodes = new Map<string, Map<string, number[]>>();
+
+        // Holds the keys (in `prevNoteMap`) of all connections that notes went through.
+        const tracedKeys = new Set<string>();
             
         const traceOne = (node: AbstractVestigeNode, notes: number[]) => {
             for (const { subNode, subEdge } of getConnected(node.id, this.nodes, this.edges)) {
@@ -725,10 +751,7 @@ export class VestigeGraph {
                     // note events to the Tone.js object.
 
                     const key = `${node.id}-${subNode.id}`;
-                    let prevNotes = this.prevNoteMap.get(key);
-                    if (prevNotes === undefined) {
-                        prevNotes = [];
-                    }
+                    const prevNotes = this.prevNoteMap.get(key)?.pitches ?? [];
 
                     // Compute the difference between our current (`notes`) and the previous
                     // (`prevNotes`) active notes.
@@ -753,7 +776,8 @@ export class VestigeGraph {
                         subNode.data.generator.accept(events);
                     }
 
-                    this.prevNoteMap.set(key, notes);
+                    this.prevNoteMap.set(key, { instrumentId: subNode.id, pitches: notes });
+                    tracedKeys.add(key);
                 } else if (subNode.data.nodeType == "NOTES") {
                     if (subNode.data.generator.inputs == 1) {
                         // If there's only one input, simply transform our current
@@ -801,6 +825,15 @@ export class VestigeGraph {
                 continue;
 
             traceOne(node, node.data.generator.generate(time));
+        }
+
+        for (const [key, held] of this.prevNoteMap) {
+            if (tracedKeys.has(key))
+                continue;
+
+            // Notes used to reach this instrument, but now they don't! Either the instrument, or
+            // one of the nodes before it, was disconnected.
+            this.releaseConnection(key, held);
         }
     }
 }

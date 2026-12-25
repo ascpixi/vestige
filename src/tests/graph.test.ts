@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import * as flow from "@xyflow/react";
-import { graphFromExisting, NOTE_INPUT_HID_MAIN, NOTE_OUTPUT_HID, SIGNAL_INPUT_HID_MAIN, SIGNAL_OUTPUT_HID, VALUE_OUTPUT_HID } from "../graph";
+import { graphFromExisting, GraphMutator, NOTE_INPUT_HID_MAIN, NOTE_OUTPUT_HID, SIGNAL_INPUT_HID_MAIN, SIGNAL_OUTPUT_HID, VALUE_OUTPUT_HID } from "../graph";
 import { createPentatonicChordsNode } from "../nodes/note/PentatonicChordsNode";
+import { createArpeggiatorNode } from "../nodes/note/ArpeggiatorNode";
+import { createKeyboardNode } from "../nodes/note/KeyboardNode";
 import { createPickNoteNode } from "../nodes/note/PickNoteNode";
 import { createFinalNode } from "../nodes/FinalNode";
-import { uniqueId } from "../util";
+import { last, uniqueId } from "../util";
 
 import { createMockInstrumentNode } from "./nodes/MockInstrumentNode";
 import { createLfoNode } from "../nodes/LfoNode";
@@ -42,6 +44,67 @@ describe("graphs", () => {
         expect(gen.acceptedEvents[0].length).toBe(1);
     });
     
+    it("release notes of disconnected instruments", () => {
+        const keyboard = createKeyboardNode(0, 0);
+        const instrument = createMockInstrumentNode(400, 0);
+        const connection = edge(keyboard, NOTE_OUTPUT_HID, instrument, NOTE_INPUT_HID_MAIN);
+        keyboard.data.generator.heldNotes = [60, 64];
+
+        let graph = graphFromExisting([keyboard, instrument], [connection]);
+        graph.traceGraph(0);
+
+        graph = new GraphMutator().mutateEdges(graph, [{ type: "remove", id: connection.id }]);
+        graph.traceGraph(0.01);
+        graph.traceGraph(0.02);
+
+        expect(instrument.data.generator.acceptedEvents).toEqual([
+            [{ pitch: 60, type: "NOTE_ON" }, { pitch: 64, type: "NOTE_ON" }],
+            [{ pitch: 60, type: "NOTE_OFF" }, { pitch: 64, type: "NOTE_OFF" }]
+        ]);
+    });
+
+    it("release notes when a node before the last one is disconnected", () => {
+        const keyboard = createKeyboardNode(0, 0);
+        const arpeggiator = createArpeggiatorNode(200, 0);
+        const instrument = createMockInstrumentNode(400, 0);
+        const connection = edge(keyboard, NOTE_OUTPUT_HID, arpeggiator, NOTE_INPUT_HID_MAIN);
+        keyboard.data.generator.heldNotes = [60];
+
+        let graph = graphFromExisting(
+            [keyboard, arpeggiator, instrument],
+            [connection, edge(arpeggiator, NOTE_OUTPUT_HID, instrument, NOTE_INPUT_HID_MAIN)]
+        );
+
+        graph.traceGraph(0);
+
+        graph = new GraphMutator().mutateEdges(graph, [{ type: "remove", id: connection.id }]);
+        graph.traceGraph(0.01);
+
+        expect(instrument.data.generator.acceptedEvents).toEqual([
+            [{ pitch: 60, type: "NOTE_ON" }],
+            [{ pitch: 60, type: "NOTE_OFF" }]
+        ]);
+    });
+
+    it("release notes of removed nodes", () => {
+        const keyboard = createKeyboardNode(0, 0);
+        const instrument = createMockInstrumentNode(400, 0);
+        keyboard.data.generator.heldNotes = [60];
+
+        let graph = graphFromExisting(
+            [keyboard, instrument],
+            [edge(keyboard, NOTE_OUTPUT_HID, instrument, NOTE_INPUT_HID_MAIN)]
+        );
+
+        graph.traceGraph(0);
+
+        graph = new GraphMutator().mutate(graph, { nodes: [instrument], edges: [] });
+        graph.traceGraph(0.01);
+
+        expect(last(instrument.data.generator.acceptedEvents))
+            .toEqual([{ pitch: 60, type: "NOTE_OFF" }]);
+    });
+
     it("forward values", async () => {
         const penta = createPentatonicChordsNode(0, 0);
         const lfo = createLfoNode(0, 1000);
