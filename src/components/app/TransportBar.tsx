@@ -107,7 +107,7 @@ export function TransportBar({ clock, playing, onTogglePlay, onSeek }: {
     <div
       role="group"
       aria-label="Playback"
-      className="flex items-center w-96 max-w-full h-12 pl-2 pr-3 text-xs bg-white rounded-field border border-gray-300"
+      className="flex flex-1 items-center min-w-72 max-w-3xl h-10 ml-auto pl-2 pr-1 text-xs"
     >
       <button onClick={() => seek(0)}
         title="Back to start"

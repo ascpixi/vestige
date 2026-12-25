@@ -1,7 +1,7 @@
 import * as flow from "@xyflow/react";
 import * as tone from "tone";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RiDeleteBinFill, RiFileCheckFill, RiFileMusicFill, RiGraduationCapFill, RiImportFill, RiLinkM, RiLinkUnlinkM, RiSaveFill, RiSettings3Fill } from "@remixicon/react";
+import { RiFileAddFill, RiFileCheckFill, RiFileMusicFill, RiGraduationCapFill, RiImportFill, RiLinkM, RiLinkUnlinkM, RiQuestionFill, RiSettings3Fill } from "@remixicon/react";
 
 import "@xyflow/react/dist/style.css";
 
@@ -14,7 +14,7 @@ import { setPluginsStreaming } from "./vst/plugin";
 import { VestigeGraph, GraphMutator, graphFromExisting, VALUE_OUTPUT_HID } from "./graph";
 import { deserializeProject, deserializeBase64Project, serializeProject, serializeBase64Project } from "./serializer";
 import { getPersistentData, mutatePersistentData, PersistentData } from "./persistent";
-import { isTauri, promptToSaveFile } from "./environment";
+import { isTauri, MOD_KEY, promptToSaveFile } from "./environment";
 import { PlaybackClock } from "./transport";
 
 import { IntroductionTour } from "./components/IntroductionTour";
@@ -30,6 +30,10 @@ import { AppRenderDialog } from "./components/app/AppRenderDialog";
 import { ConfirmationDialog } from "./components/app/ConfirmationDialog";
 import { AppProjectLinkDialog } from "./components/app/AppProjectLinkDialog";
 import { TransportBar } from "./components/app/TransportBar";
+import { MenuBar, MenuBarMenu } from "./components/app/MenuBar";
+import { MenuAction } from "./components/app/MenuActionList";
+
+import icon from "./assets/icon.svg";
 
 const shouldShowTour = !getPersistentData().tourComplete;
 const shouldLoadExisting = location.hash.startsWith("#p:");
@@ -210,6 +214,12 @@ export default function App() {
     setCtxMenuPos({ x: ev.pageX, y: ev.pageY });
     setShowCtxMenu(true);
     ev.preventDefault();
+  }
+
+  function handleHeaderContextMenu(ev: React.MouseEvent<HTMLElement>) {
+    // Nodes can't be added here, so we don't want to open the add menu.
+    ev.preventDefault();
+    ev.stopPropagation();
   }
 
   function handleMouseMove(ev: React.MouseEvent<HTMLElement>) {
@@ -529,13 +539,105 @@ export default function App() {
 
   const selectedCount = graph.nodes.filter(x => x.selected).length;
 
+  const loadFromLinkAction: MenuAction = {
+    label: "Load from link",
+    icon: cls => <RiLinkUnlinkM className={cls}/>,
+    disabled: inTour,
+    onChoose: loadFromLink
+  };
+
+  const menus: MenuBarMenu[] = [
+    {
+      label: "File",
+      groups: [
+        [
+          {
+            label: "New project",
+            icon: cls => <RiFileAddFill className={cls}/>,
+            disabled: inTour,
+            onChoose: () => resetDialogRef.current!.showModal()
+          }
+        ],
+        [
+          {
+            label: "Save as file",
+            icon: cls => <RiFileCheckFill className={cls}/>,
+            disabled: inTour,
+            onChoose: saveAsFile
+          },
+          {
+            label: "Save as link",
+            icon: cls => <RiLinkM className={cls}/>,
+            disabled: inTour,
+            onChoose: saveAsLink
+          },
+          {
+            label: "Load from file",
+            icon: cls => <RiImportFill className={cls}/>,
+            disabled: inTour,
+            onChoose: loadFromFile
+          },
+          ...(isTauri() ? [loadFromLinkAction] : [])
+        ],
+        [
+          {
+            label: "Render to audio file",
+            icon: cls => <RiFileMusicFill className={cls}/>,
+            disabled: inTour,
+            onChoose: () => renderDialogRef.current!.showModal()
+          }
+        ],
+        [
+          {
+            label: "Settings",
+            icon: cls => <RiSettings3Fill className={cls}/>,
+            shortcut: `${MOD_KEY}+,`,
+            onChoose: () => settingsDialogRef.current!.showModal()
+          }
+        ]
+      ]
+    },
+    {
+      label: "Help",
+      groups: [
+        [
+          {
+            label: "Help center",
+            icon: cls => <RiQuestionFill className={cls}/>,
+            onChoose: () => setHelpOpen(true)
+          },
+          {
+            label: "Introduction tour",
+            icon: cls => <RiGraduationCapFill className={cls}/>,
+            disabled: inTour,
+            onChoose: () => tourDialogRef.current!.showModal()
+          }
+        ]
+      ]
+    }
+  ];
+
   return (
     <HelpContext.Provider value={helpContext}>
       <main
-        className="w-screen h-screen overflow-hidden"
+        className="flex flex-col w-screen h-screen overflow-hidden"
         onContextMenu={handleContextMenuOpen}
         onMouseMove={handleMouseMove}
       >
+        <header
+          className="flex flex-wrap items-center min-h-10 px-2 shrink-0 bg-white border-b border-gray-200"
+          onContextMenu={handleHeaderContextMenu}
+        >
+          <img src={icon} alt="Vestige" className="w-6 h-6 mx-3 my-2 shrink-0"/>
+          <MenuBar menus={menus}/>
+          <TransportBar
+            clock={clock}
+            playing={playing}
+            onTogglePlay={togglePlay}
+            onSeek={seek}
+          />
+        </header>
+
         <AddNodeMenu
           x={ctxMenuPos.x} y={ctxMenuPos.y}
           show={showCtxMenu}
@@ -635,63 +737,6 @@ export default function App() {
             />
           </flow.Panel>
           <flow.Controls />
-          <flow.Panel position="top-left">
-            <nav className="flex flex-wrap gap-2">
-              <TransportBar
-                clock={clock}
-                playing={playing}
-                onTogglePlay={togglePlay}
-                onSeek={seek}
-              />
-
-              <div className="dropdown">
-                <button
-                  title="Project"
-                  tabIndex={0}
-                  role="button"
-                  className="btn btn-square bg-white"
-                  disabled={inTour}
-                >
-                  <RiSaveFill/>
-                </button>
-
-                <ul tabIndex={0} className="dropdown-content menu bg-white mt-2 rounded-box z-1 w-52 p-2 shadow-sm">
-                  <li><a onClick={saveAsFile}><RiFileCheckFill className="w-4"/> Save as file</a></li>
-                  <li><a onClick={saveAsLink}><RiLinkM className="w-4"/>Save as link</a></li>
-                  <li><a onClick={loadFromFile}><RiImportFill className="w-4"/>Load from file</a></li>
-                  <li><a onClick={() => renderDialogRef.current!.showModal()}><RiFileMusicFill className="w-4"/>Render to audio file</a></li>
-
-                  {
-                    !isTauri() ? <></> :
-                    <li><a onClick={loadFromLink}><RiLinkUnlinkM className="w-4"/>Load from link</a></li>
-                  }
-                </ul>
-              </div>
-
-              <button onClick={() => resetDialogRef.current!.showModal()}
-                title="New project"
-                className="btn btn-square bg-white"
-                disabled={inTour}
-              >
-                <RiDeleteBinFill/>
-              </button>
-
-              <button onClick={() => tourDialogRef.current!.showModal()}
-                title="Introduction tour"
-                className="btn btn-square bg-white"
-                disabled={inTour}
-              >
-                <RiGraduationCapFill/>
-              </button>
-
-              <button onClick={() => settingsDialogRef.current!.showModal()}
-                title="Settings"
-                className="btn btn-square bg-white"
-              >
-                <RiSettings3Fill/>
-              </button>
-            </nav>
-          </flow.Panel>
         </flow.ReactFlow>
       </main>
     </HelpContext.Provider>

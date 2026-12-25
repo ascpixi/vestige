@@ -3,21 +3,13 @@ import { RiClipboardLine, RiCollapseVerticalLine, RiDeleteBinLine, RiFileCopyLin
 
 import { MOD_KEY } from "../../environment";
 import { clamp } from "../../util";
+import { MenuAction, MenuActionList } from "./MenuActionList";
 
 const MENU_WIDTH = 240; // pixels
 const MENU_HEIGHT = 300; // pixels
 
 /** The smallest distance between the menu and the edges of the window, in pixels. */
 const WINDOW_MARGIN = 8;
-
-export interface SelectionMenuAction {
-  label: string;
-  icon: (className: string) => React.ReactNode;
-  shortcut: string;
-  disabled?: boolean;
-  danger?: boolean;
-  onChoose: () => void;
-}
 
 /**
  * A context menu for the currently selected nodes.
@@ -46,7 +38,7 @@ export function SelectionMenu({
   onDelete: () => void,
   onClose: () => void
 }) {
-  const groups: SelectionMenuAction[][] = [
+  const groups: MenuAction[][] = [
     [
       {
         label: "Copy",
@@ -112,11 +104,6 @@ export function SelectionMenu({
     }
   }
 
-  function handleChoose(action: SelectionMenuAction) {
-    action.onChoose();
-    onClose();
-  }
-
   return (
     <div
       role="menu"
@@ -130,28 +117,7 @@ export function SelectionMenu({
         {title}
       </div>
 
-      {
-        groups.map((group, i) => (
-          <ul key={i} className={`menu menu-sm w-full ${i != 0 ? "border-t border-gray-100" : ""}`}>
-            {
-              group.map(action => (
-                <li key={action.label} className={action.disabled ? "menu-disabled" : ""}>
-                  <button
-                    role="menuitem"
-                    disabled={action.disabled}
-                    onClick={() => handleChoose(action)}
-                    className={`flex items-center gap-2 ${action.danger && !action.disabled ? "text-error" : ""}`}
-                  >
-                    {action.icon("w-4 h-4 shrink-0")}
-                    <span className="grow text-left whitespace-nowrap">{action.label}</span>
-                    <kbd className="text-[0.7rem] opacity-50">{action.shortcut}</kbd>
-                  </button>
-                </li>
-              ))
-            }
-          </ul>
-        ))
-      }
+      <MenuActionList groups={groups} onChoose={onClose}/>
     </div>
   );
 }

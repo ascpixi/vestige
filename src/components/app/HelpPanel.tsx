@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiBookOpenLine, RiCloseLine, RiKeyboardLine, RiLinksLine, RiPulseLine, RiQuestionFill, RiQuestionLine, RiRocketLine, RiSaveLine, RiSearchLine, RiCursorLine, RiTimerLine, RiMusic2Line } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiBookOpenLine, RiCloseLine, RiKeyboardLine, RiLinksLine, RiPulseLine, RiQuestionLine, RiRocketLine, RiSaveLine, RiSearchLine, RiCursorLine, RiTimerLine, RiMusic2Line } from "@remixicon/react";
 
 import { MOD_KEY } from "../../environment";
 import { NODE_CATEGORIES } from "../../nodes/catalog";
@@ -29,7 +29,7 @@ const GUIDES: HelpPage[] = [
 
       <p>
         Right click anywhere on the canvas, or press <kbd className="kbd kbd-xs">Shift+A</kbd>, to
-        add a node. Start typing to search. Press the play button in the top left corner to start
+        add a node. Start typing to search. Press the play button at the top of the window to start
         playback.
       </p>
 
@@ -156,7 +156,7 @@ const GUIDES: HelpPage[] = [
     content: <>
       <p>
         Projects can be saved as a file, or as a link that contains the whole project. Use
-        <b> Render to audio file</b> in the save menu to export a WAV file. Renders always start
+        <b> Render to audio file</b> in the <b>File</b> menu to export a WAV file. Renders always start
         from the beginning, including any <b>Audio Player</b> nodes.
       </p>
 
@@ -221,16 +221,7 @@ export function HelpPanel({ page, open, onPageChange, onOpenChange }: {
   }, [query]);
 
   if (!open)
-    return (
-      <button
-        onClick={() => onOpenChange(true)}
-        className="btn btn-square bg-white"
-        title="Help center"
-        aria-label="Open help center"
-      >
-        <RiQuestionFill/>
-      </button>
-    );
+    return <></>;
 
   return (
     <section
