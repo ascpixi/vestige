@@ -32,6 +32,12 @@ const GUIDES: HelpPage[] = [
         add a node. Start typing to search. Press the play button in the top left corner to start
         playback.
       </p>
+
+      <p>
+        Drag the slider next to the play button to move to a different time, or click
+        on <b>t=</b> to type in an exact one, in seconds. Click on the duration at the end of the
+        slider to change it. Playback continues even after the duration passes.
+      </p>
     </>
   },
   {
@@ -84,8 +90,8 @@ const GUIDES: HelpPage[] = [
       </p>
 
       <p>
-        Each node has its own tempo, but all of them share a single clock that starts with
-        playback. Nodes at different tempos therefore stay in phase: 60 BPM lines up with every
+        Each node has its own tempo, but all of them share a single clock that starts at
+        t=0. Nodes at different tempos therefore stay in phase: 60 BPM lines up with every
         other beat of 120 BPM, and 90 BPM against 120 BPM forms a 3:4 polyrhythm. Triplets,
         quintuplets and septuplets allow for even more unusual subdivisions.
       </p>

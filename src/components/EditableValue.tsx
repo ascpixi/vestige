@@ -4,7 +4,7 @@ import React, { useRef, useState } from "react";
  * Displays a formatted value which, when clicked, turns into a text input that allows
  * the user to type in an exact value.
  */
-export function EditableValue({ display, editText, disabled, onCommit, ariaLabel }: {
+export function EditableValue({ display, editText, disabled, parse = parseFloat, onCommit, ariaLabel }: {
   /** The formatted value to display when the field isn't being edited. */
   display: string,
 
@@ -13,6 +13,9 @@ export function EditableValue({ display, editText, disabled, onCommit, ariaLabel
 
   /** If `true`, the value cannot be edited. */
   disabled?: boolean,
+
+  /** Converts the text typed in by the user to a number. Should return `NaN` if it's invalid. */
+  parse?: (text: string) => number,
 
   /** Invoked with the parsed number when the user confirms their input. */
   onCommit: (x: number) => void,
@@ -34,7 +37,7 @@ export function EditableValue({ display, editText, disabled, onCommit, ariaLabel
   }
 
   function commit() {
-    const parsed = parseFloat(text);
+    const parsed = parse(text);
     setEditing(false);
 
     if (!Number.isNaN(parsed)) {

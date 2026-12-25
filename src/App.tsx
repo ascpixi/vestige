@@ -1,7 +1,7 @@
 import * as flow from "@xyflow/react";
 import * as tone from "tone";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RiDeleteBinFill, RiFileCheckFill, RiFileMusicFill, RiGraduationCapFill, RiImportFill, RiLinkM, RiLinkUnlinkM, RiPlayFill, RiSaveFill, RiSettings3Fill, RiStopFill } from "@remixicon/react";
+import { RiDeleteBinFill, RiFileCheckFill, RiFileMusicFill, RiGraduationCapFill, RiImportFill, RiLinkM, RiLinkUnlinkM, RiSaveFill, RiSettings3Fill } from "@remixicon/react";
 
 import "@xyflow/react/dist/style.css";
 
@@ -15,6 +15,7 @@ import { VestigeGraph, GraphMutator, graphFromExisting, VALUE_OUTPUT_HID } from 
 import { deserializeProject, deserializeBase64Project, serializeProject, serializeBase64Project } from "./serializer";
 import { getPersistentData, mutatePersistentData, PersistentData } from "./persistent";
 import { isTauri, promptToSaveFile } from "./environment";
+import { PlaybackClock } from "./transport";
 
 import { IntroductionTour } from "./components/IntroductionTour";
 import { disposeNode, toggleNodeCollapsed } from "./components/VestigeNodeBase";
@@ -28,6 +29,7 @@ import { HelpContext, HelpPage } from "./components/app/HelpContext";
 import { AppRenderDialog } from "./components/app/AppRenderDialog";
 import { ConfirmationDialog } from "./components/app/ConfirmationDialog";
 import { AppProjectLinkDialog } from "./components/app/AppProjectLinkDialog";
+import { TransportBar } from "./components/app/TransportBar";
 
 const shouldShowTour = !getPersistentData().tourComplete;
 const shouldLoadExisting = location.hash.startsWith("#p:");
@@ -38,7 +40,7 @@ const NEW_NODE_OFFSET = 20;
 const DEFAULT_VIEWPORT = { x: 500, y: 210, zoom: 1 };
 
 /**
- * The time plugins keep streaming for after the user stops playback, in milliseconds.
+ * The time plugins keep streaming for after the user pauses playback, in milliseconds.
  * A bit longer than the fade-out in `togglePlay`.
  */
 const PLUGIN_STOP_DELAY_MS = 500;
@@ -55,8 +57,10 @@ export default function App() {
   const [thisFlow, setThisFlow] = useState<flow.ReactFlowInstance<VestigeNode, flow.Edge> | null>(null);
   const [viewport, setViewport] = useState<flow.Viewport>(DEFAULT_VIEWPORT);
 
-  // The time of the audio context at which playback has started. We synchronize all nodes to it.
-  const [startCtxTime, setStartCtxTime] = useState(0);
+  const [realtimeCtx] = useState(tone.getContext());
+
+  // We synchronize all nodes to this clock.
+  const [clock] = useState(() => new PlaybackClock(() => realtimeCtx.now()));
   const [playing, setPlaying] = useState(false);
 
   const [wasStarted, setWasStarted] = useState(false);
@@ -96,7 +100,19 @@ export default function App() {
   const [projLink, setProjLink] = useState<string>("");
   const [inTour, setInTour] = useState(false);
 
-  const [realtimeCtx] = useState(tone.getContext());
+  /** Makes all nodes forget what they were playing. */
+  const resetNodes = useCallback(() => {
+    graph.nodes.forEach(x => x.data.onPlaybackStop?.());
+    graph.releaseNotes();
+  }, [graph]);
+
+  function seek(time: number) {
+    clock.seek(time);
+
+    if (playing) {
+      resetNodes();
+    }
+  }
 
   const togglePlay = useCallback(async () => {
     if (!playing) {
@@ -109,16 +125,16 @@ export default function App() {
         tone.getDestination().volume.rampTo(tone.gainToDb(1), 0.25);
       }
 
-      setStartCtxTime(realtimeCtx.now());
+      clock.play();
     } else {
-      console.log("⏹️ Stopping");
+      console.log("⏸️ Pausing");
       tone.getDestination().volume.rampTo(-Infinity, 0.25);
-      graph.nodes.forEach(x => x.data.onPlaybackStop?.());
-      graph.releaseNotes();
+      clock.pause();
+      resetNodes();
     }
 
     setPlaying(!playing);
-  }, [playing, wasStarted, graph, realtimeCtx]);
+  }, [playing, wasStarted, resetNodes, clock]);
 
   useEffect(() => {
     if (playing) {
@@ -158,13 +174,13 @@ export default function App() {
       return;
 
     const handler = () => {
-      const now = realtimeCtx.now() - startCtxTime;
+      const now = clock.time;
       graph.nodes.forEach(x => x.data.onTick?.(now));
     };
 
     realtimeCtx.on("tick", handler);
     return () => { realtimeCtx.off("tick", handler); }
-  }, [realtimeCtx, graphVer, playing, startCtxTime]);
+  }, [realtimeCtx, graphVer, playing, clock]);
 
   // React runs effects twice in development, and we don't want to load every plugin
   // in the project twice.
@@ -497,7 +513,7 @@ export default function App() {
   useEffect(() => {
     if (playing) {
       const id = setInterval(() => {
-        graph.traceGraph(realtimeCtx.now() - startCtxTime);
+        graph.traceGraph(clock.time);
       }, (1 / 96) * 1000);
 
       return () => clearInterval(id);
@@ -508,7 +524,7 @@ export default function App() {
     // the interval just for that (we don't care about node positions!) - we instead keep
     // a "graph version" counter, which we increment every time the graph changes in a way
     // that concerns us. We provide it as a dependency.
-    [graphVer, startCtxTime, playing, realtimeCtx]
+    [graphVer, playing, clock]
   );
 
   const selectedCount = graph.nodes.filter(x => x.selected).length;
@@ -620,13 +636,13 @@ export default function App() {
           </flow.Panel>
           <flow.Controls />
           <flow.Panel position="top-left">
-            <nav className="flex gap-2">
-              <button onClick={togglePlay}
-                title={playing ? "Stop" : "Play"}
-                className="btn btn-square bg-white"
-              >
-                { playing ? <RiStopFill/> : <RiPlayFill/> }
-              </button>
+            <nav className="flex flex-wrap gap-2">
+              <TransportBar
+                clock={clock}
+                playing={playing}
+                onTogglePlay={togglePlay}
+                onSeek={seek}
+              />
 
               <div className="dropdown">
                 <button

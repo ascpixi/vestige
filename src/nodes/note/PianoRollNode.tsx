@@ -117,7 +117,7 @@ export const PIANO_ROLL_NODE_DESCRIPTOR = {
   help: <>
     <p>
       The <b>piano roll</b> node plays a pattern of notes that you draw yourself. The pattern can
-      have any <b>length</b>. If <b>loop</b> is turned off, it only plays once, when playback starts.
+      have any <b>length</b>. If <b>loop</b> is turned off, it only plays once, at t=0.
     </p>
 
     <p>

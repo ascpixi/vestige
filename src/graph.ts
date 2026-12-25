@@ -67,12 +67,12 @@ export abstract class NodeData implements Record<string, unknown> {
     /**
      * Called on each Tone.js tick. A tick occurs on a fixed interval, independent
      * on the graph tick rate, when the audio is playing or being rendered offline.
-     * The `time` parameter represents the time, in seconds, since the start of playback.
+     * The `time` parameter represents the time, in seconds, since the start of the composition.
      */
     onTick?(time: number): void;
 
     /**
-     * Called when real-time playback is stopped by the user.
+     * Called when real-time playback is paused by the user, or moved to a different time.
      */
     onPlaybackStop?(): void;
 }
@@ -650,7 +650,7 @@ export class VestigeGraph {
        this.traceNotes(time);
     }
 
-    /** Releases all notes held down by instruments. Should be called when playback stops. */
+    /** Releases all notes held down by instruments. Should be called when playback is paused or moved. */
     releaseNotes() {
         for (const [key, held] of this.prevNoteMap) {
             this.releaseConnection(key, held);
