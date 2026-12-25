@@ -57,7 +57,19 @@ export interface EditorSize {
     height: number;
 }
 
-/** A rectangle on the page, in CSS pixels. */
+/** Represents a small capture of a plugin's editor. */
+export interface EditorCapture {
+    width: number;
+    height: number;
+
+    /**
+     * The pixels of the capture, row by row from the top, as 8-bit sRGB values with
+     * premultiplied alpha, in RGBA order.
+     */
+    pixels: number[];
+}
+
+/** Represents a rectangle on the page, in CSS pixels. */
 export interface EditorRect {
     x: number;
     y: number;
@@ -159,11 +171,18 @@ export class VstPlugin {
     /** The node that outputs the audio the plugin produces. */
     readonly output: tone.Gain;
 
+    /**
+     * If `true`, the top edge of the editor is visible, with nothing on the page drawn
+     * over the editor. Updated by `placeEditor`.
+     */
+    editorTopVisible = false;
+
     private disposed = false;
     private processedCount = 0;
     private placingEditor = false;
-    private nextPlacement: { frame: EditorRect, clip: EditorRect, visible: boolean } | null = null;
+    private nextPlacement: { frame: EditorRect, clip: EditorRect, covers: EditorRect[] } | null = null;
     private processedWaiters: { count: number, resolve: () => void }[] = [];
+    private editorFailedHandlers = new Set<(message: string) => void>();
 
     private constructor(
         private info: InstanceInfo,
@@ -404,12 +423,25 @@ export class VstPlugin {
     }
 
     /**
-     * Positions the editor over `frame`, showing only the `clip` part of it. Both
-     * rectangles are measured in CSS pixels, relative to the top-left corner of the
-     * page. Calls made while a previous one is still in flight are merged.
+     * Captures a small image of the editor. Returns `null` if the editor can't be
+     * captured right now (e.g. because it's off-screen).
      */
-    placeEditor(frame: EditorRect, clip: EditorRect, visible: boolean) {
-        this.nextPlacement = { frame, clip, visible };
+    captureEditor() {
+        return invoke<EditorCapture | null>("vst_capture_editor", { instance: this.info.id });
+    }
+
+    /**
+     * Positions the editor over `frame`, showing only the `clip` part of it, minus the
+     * `covers` - parts of the page that are drawn over the editor. All rectangles are in
+     * CSS pixels, relative to the top-left corner of the page. Can be called as often as
+     * needed.
+     */
+    placeEditor(frame: EditorRect, clip: EditorRect, covers: EditorRect[]) {
+        this.nextPlacement = { frame, clip, covers };
+        this.editorTopVisible = covers.length == 0
+            && clip.width > 0
+            && clip.height > 0
+            && Math.abs(clip.y - frame.y) < 0.5;
 
         if (!this.placingEditor) {
             this.flushPlacement();
@@ -424,14 +456,25 @@ export class VstPlugin {
             this.nextPlacement = null;
 
             try {
-                await invoke("vst_place_editor", {
+                const placed = await invoke<boolean>("vst_place_editor", {
                     instance: this.info.id,
                     viewportHeight: window.innerHeight,
                     ...placement
                 });
+
+                // The editor couldn't be opened yet! We try again on the next frame,
+                // unless it has been moved since.
+                if (!placed) {
+                    await new Promise(requestAnimationFrame);
+                    this.nextPlacement ??= placement;
+                }
             }
             catch (err) {
                 console.error("Could not place the editor of a plugin.", err);
+
+                for (const handler of this.editorFailedHandlers) {
+                    handler(String(err));
+                }
             }
         }
 
@@ -452,7 +495,17 @@ export class VstPlugin {
         return () => { unlisten.then(x => x()); };
     }
 
-    /** Serializes the state of the plugin, so that it can be restored with `load`. */
+    /**
+     * Calls `handler` if the plugin fails to open its editor, which happens the first
+     * time the editor is placed somewhere visible. The editor is closed afterwards.
+     * Returns a function that stops calling it.
+     */
+    onEditorFailed(handler: (message: string) => void) {
+        this.editorFailedHandlers.add(handler);
+        return () => { this.editorFailedHandlers.delete(handler); };
+    }
+
+    /** Serializes the state of the plugin. The state can be restored by passing it to `load`. */
     async getState() {
         const state = await invoke<ArrayBuffer>("vst_get_state", { instance: this.info.id });
         return new Uint8Array(state);

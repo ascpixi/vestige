@@ -378,12 +378,24 @@ function toRect(rect: DOMRect): EditorRect {
  */
 const COVER_CHECK_POINTS = 6;
 
+// React Flow draws these over nodes on purpose
+const SEE_THROUGH_OVERLAYS = ".react-flow__selection, .react-flow__nodesselection-rect";
+
 /**
  * Returns `true` if something on the page (like a menu, a dialog, or another
  * node) is drawn over the visible part of `element`. We check a grid of points
  * that covers it, edges included.
  */
-function isCovered(element: HTMLElement, visible: EditorRect) {
+function findCovers(element: HTMLElement, visible: EditorRect): EditorRect[] {
+  // Parts of nodes (like their title bars) can be thin enough to slip between the
+  // points of the grid, so we don't rely on it for those.
+  const covers = new Set<Element>(
+    nodesAbove(element).filter(node => {
+      const overlap = intersect(toRect(node.getBoundingClientRect()), visible);
+      return overlap.width > 0 && overlap.height > 0;
+    })
+  );
+
   const inset = 2;
   const width = visible.width - inset * 2;
   const height = visible.height - inset * 2;
@@ -394,19 +406,64 @@ function isCovered(element: HTMLElement, visible: EditorRect) {
       const y = visible.y + inset + height * j / (COVER_CHECK_POINTS - 1);
 
       const hit = document.elementFromPoint(x, y);
-      if (!hit || !element.contains(hit))
-        return true;
+      if (!hit || element.contains(hit) || hit.contains(element))
+        continue;
+
+      if (hit.closest(SEE_THROUGH_OVERLAYS))
+        continue;
+
+      covers.add(outermostCover(hit, element));
     }
   }
 
-  return false;
+  return [...covers].map(x => toRect(x.getBoundingClientRect()));
 }
 
-/**
- * Keeps the embedded editor of `plugin` on top of `placeholder`. The editor is a
- * native view drawn over the whole page, so we have to clip it to the graph, and
- * hide it whenever anything on the page should be drawn over it.
- */
+function nodesAbove(element: HTMLElement): HTMLElement[] {
+  const node = element.closest<HTMLElement>(".react-flow__node");
+  if (!node?.parentElement)
+    return [];
+
+  const nodes = [...node.parentElement.children]
+    .filter((x): x is HTMLElement => x instanceof HTMLElement && x.classList.contains("react-flow__node"));
+
+  // React Flow sets the z-index of each node directly on it.
+  const zIndex = (x: HTMLElement) => Number(x.style.zIndex) || 0;
+  const position = nodes.indexOf(node);
+
+  return nodes.filter((other, i) =>
+    zIndex(other) > zIndex(node) ||
+    (zIndex(other) == zIndex(node) && i > position)
+  );
+}
+
+function outermostCover(hit: Element, editor: HTMLElement) {
+  let cover = hit;
+
+  while (cover.parentElement && !cover.parentElement.contains(editor)) {
+    const parent = cover.parentElement;
+
+    // Popups are often positioned outside of their parents (like the submenus of
+    // a menu), in which case the parent only covers part of what we're after.
+    const clips = getComputedStyle(parent).overflow != "visible";
+    if (!clips && !encloses(parent.getBoundingClientRect(), cover.getBoundingClientRect()))
+      break;
+
+    cover = parent;
+  }
+
+  return cover;
+}
+
+/** Returns `true` if `outer` contains all of `inner`. */
+function encloses(outer: DOMRect, inner: DOMRect) {
+  return inner.left >= outer.left
+    && inner.top >= outer.top
+    && inner.right <= outer.right
+    && inner.bottom <= outer.bottom;
+}
+
+/** Keeps the embedded editor of `plugin` on top of `placeholder`. */
 function useEditorPlacement(
   plugin: VstPlugin | null,
   placeholder: RefObject<HTMLDivElement | null>,
@@ -429,15 +486,15 @@ function useEditorPlacement(
       const frame = toRect(element.getBoundingClientRect());
       const graph = element.closest(".react-flow")?.getBoundingClientRect();
       const clip = graph ? intersect(frame, toRect(graph)) : frame;
-      const visible = clip.width > 0 && clip.height > 0 && !isCovered(element, clip);
+      const covers = clip.width > 0 && clip.height > 0 ? findCovers(element, clip) : [];
 
       // Nothing has to be sent while the node stays where it is.
-      const placement = JSON.stringify([frame, clip, visible, window.innerHeight]);
+      const placement = JSON.stringify([frame, clip, covers, window.innerHeight]);
       if (placement == lastPlacement)
         return;
 
       lastPlacement = placement;
-      plugin!.placeEditor(frame, clip, visible);
+      plugin!.placeEditor(frame, clip, covers);
     }
 
     update();
@@ -447,7 +504,7 @@ function useEditorPlacement(
 
       // Nothing keeps the editor where it is once we stop updating it.
       const nowhere = { x: 0, y: 0, width: 0, height: 0 };
-      plugin.placeEditor(nowhere, nowhere, false);
+      plugin.placeEditor(nowhere, nowhere, []);
     };
   }, [plugin, active]);
 }

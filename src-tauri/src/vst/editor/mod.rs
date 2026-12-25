@@ -1,10 +1,5 @@
-//! The editors (GUIs) of plugins, which are embedded in the main window, on top
-//! of the nodes they belong to. The webview reserves an area of each node for the
-//! editor, and keeps telling us where that area is on the screen.
-//!
-//! Each platform module provides the same set of functions: `show` embeds an editor
-//! (hidden at first), `place` moves it over its node, and `hide` removes it again.
-//! Only macOS is supported for now.
+//! Embeds the editors (GUIs) of plugins in the main window, on top of the nodes
+//! they belong to. Only macOS is supported for now.
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -23,26 +18,27 @@ use vst3::Steinberg::{kResultTrue, FIDString, IPlugView, IPlugViewTrait, ViewRec
 use super::instance::PluginInstance;
 
 #[cfg(target_os = "macos")]
-pub use macos::{hide, place, show, Editor};
+pub use macos::{capture, hide, place, show, Editor};
 
 #[cfg(not(target_os = "macos"))]
-pub use unsupported::{hide, place, show, Editor};
+pub use unsupported::{capture, hide, place, show, Editor};
 
-/// The open editors, keyed by the ID of the plugin instance they belong to.
+/// Represents all open editors, keyed by the ID of the plugin instance they belong to.
 pub type Editors = Arc<Mutex<HashMap<u32, Editor>>>;
 
-/// The event emitted to the webview when a plugin resizes its embedded editor.
+/// The name of the event emitted to the webview when a plugin resizes its editor.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub const EDITOR_RESIZED_EVENT: &str = "vst-editor-resized";
 
-/// The size of an editor at a zoom level of 100%, in CSS pixels. This is how
-/// much space the webview has to reserve for it in the graph.
+/// Represents the size of an editor at a zoom level of 100%, in CSS pixels - that
+/// is, the space the webview reserves for it in the graph.
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 pub struct EditorSize {
     pub width: f64,
     pub height: f64,
 }
 
+/// Represents the payload of `EDITOR_RESIZED_EVENT`.
 #[derive(Clone, Debug, serde::Serialize)]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub struct EditorResized {
@@ -51,7 +47,19 @@ pub struct EditorResized {
     pub height: f64,
 }
 
-/// A rectangle in the coordinate space of the webview, measured in CSS pixels.
+/// Represents a small capture of an editor, used to pick the colors of its node.
+#[derive(Clone, Debug, serde::Serialize)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub struct EditorCapture {
+    pub width: usize,
+    pub height: usize,
+
+    /// The pixels of the capture, row by row from the top, as 8-bit sRGB values
+    /// with premultiplied alpha, in RGBA order.
+    pub pixels: Vec<u8>,
+}
+
+/// Represents a rectangle in the coordinate space of the webview, in CSS pixels.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub struct Rect {

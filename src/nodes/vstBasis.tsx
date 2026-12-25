@@ -183,6 +183,12 @@ export class VstNodeState {
       plugin.onEditorResized(size => {
         this.editorSize = size;
         this.changed();
+      }),
+
+      plugin.onEditorFailed(message => {
+        this.editorSize = null;
+        this.editorError = message;
+        this.changed();
       })
     );
 

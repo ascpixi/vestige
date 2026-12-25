@@ -41,6 +41,7 @@ pub fn run() {
             vst::vst_activate,
             vst::vst_show_editor,
             vst::vst_place_editor,
+            vst::vst_capture_editor,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,8 +1,9 @@
-//! A stand-in for platforms where editors can't be embedded yet.
+//! Provides stand-ins for the editor functions on platforms where editors can't
+//! be embedded yet.
 
 use tauri::AppHandle;
 
-use super::{EditorSize, Editors, Rect};
+use super::{EditorCapture, EditorSize, Editors, Rect};
 use crate::vst::instance::PluginInstance;
 
 pub struct Editor;
@@ -20,9 +21,14 @@ pub fn place(
     _id: u32,
     _frame: Rect,
     _clip: Rect,
+    _covers: &[Rect],
     _viewport_height: f64,
-    _visible: bool,
-) {
+) -> Result<bool, String> {
+    Ok(true)
+}
+
+pub fn capture(_editors: &Editors, _id: u32) -> Result<Option<EditorCapture>, String> {
+    Ok(None)
 }
 
 pub fn hide(_editors: &Editors, _id: u32) {}

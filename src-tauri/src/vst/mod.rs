@@ -25,7 +25,7 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
 
 use bridge::Bridge;
-use editor::{EditorSize, Editors, Rect};
+use editor::{EditorCapture, EditorSize, Editors, Rect};
 use instance::{InstanceInfo, Parameter, PluginInstance};
 use module::Module;
 use scan::PluginEntry;
@@ -330,24 +330,39 @@ pub fn vst_show_editor(
     editor::show(&app, &host.editors, &instance)
 }
 
-/// Positions the editor of a plugin over its node. `frame` is the area of the
-/// node reserved for the editor, and `clip` is the part of that area that's
-/// visible, both in CSS pixels. `viewport_height` is the height of the page.
+/// Captures a small image of the editor of a plugin. Returns `None` if the editor
+/// can't be captured yet.
+#[tauri::command]
+pub fn vst_capture_editor(
+    host: State<'_, VstHost>,
+    instance: u32,
+) -> Result<Option<EditorCapture>, String> {
+    editor::capture(&host.editors, instance)
+}
+
+/// Positions the editor of a plugin over its node, opening it the first time it's
+/// placed somewhere visible. Returns `false` if the editor isn't ready to be opened
+/// yet, and has to be placed again.
+///
+/// `frame` is the area of the node reserved for the editor, and `clip` is the visible
+/// part of that area, both in CSS pixels. `covers` are the areas of the page drawn over
+/// the editor (like menus), which the editor leaves uncovered. `viewport_height` is
+/// the height of the page.
 #[tauri::command]
 pub fn vst_place_editor(
     host: State<'_, VstHost>,
     instance: u32,
     frame: Rect,
     clip: Rect,
+    covers: Vec<Rect>,
     viewport_height: f64,
-    visible: bool,
-) {
+) -> Result<bool, String> {
     editor::place(
         &host.editors,
         instance,
         frame,
         clip,
+        &covers,
         viewport_height,
-        visible,
-    );
+    )
 }
