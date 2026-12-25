@@ -16,6 +16,9 @@ const WINDOW_MARGIN = 8;
 /** The vertical padding of a list of menu entries, in pixels. */
 const MENU_PADDING = 8;
 
+/** The most search results we show. */
+const MAX_SEARCH_RESULTS = 10;
+
 /**
  * Returns `true` if all characters of `query` appear in `text`, in order.
  */
@@ -154,7 +157,8 @@ export function AddNodeMenu({ x, y, show, onNodeChoose, onClose }: {
     return [...builtIn, ...installed]
       .filter(x => fuzzyMatches(x.descriptor.displayName, query.trim()))
       .map(x => ({ ...x, rank: searchRank(x.descriptor.displayName, query) }))
-      .sort((a, b) => a.rank - b.rank);
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, MAX_SEARCH_RESULTS);
   }, [query, pluginEntries]);
 
   useEffect(() => {
